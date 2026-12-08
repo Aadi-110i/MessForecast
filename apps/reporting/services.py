@@ -18,6 +18,7 @@ from decimal import Decimal
 from django.db.models import Avg, Count, Sum
 from django.db.models.functions import TruncWeek
 
+from apps.core.caching import report_cached
 from apps.core.utils import as_date, q2, q3
 from apps.forecasting.models import Forecast
 from apps.waste.models import WasteRecord
@@ -70,6 +71,7 @@ def mape_by_meal_and_hall(start: dt.date, end: dt.date) -> list[dict]:
     return results
 
 
+@report_cached("mape_over_time")
 def mape_over_time(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     """Weekly MAPE - the series that shows whether the forecast is improving."""
     queryset = _accuracy_queryset(start, end, hall)
@@ -146,6 +148,7 @@ def forecast_vs_actual_rows(start: dt.date, end: dt.date, hall=None, limit: int 
     return rows
 
 
+@report_cached("accuracy_summary")
 def accuracy_summary(start: dt.date, end: dt.date, hall=None) -> dict:
     """Headline accuracy figures for the dashboard."""
     forecasts = list(_accuracy_queryset(start, end, hall).select_related("service"))

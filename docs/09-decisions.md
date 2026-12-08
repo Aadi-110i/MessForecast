@@ -358,7 +358,56 @@ the charts work offline on first load.
 
 ---
 
-## 19. Things that were tried and did not work
+## 19. The figures on a screen are held for a minute
+
+**What.** The report aggregates, the menu board and the menu cycles are read
+from a short-lived cache. A write that would change a figure bumps a
+generation counter, which makes every cached figure unreachable at once.
+
+**Why.** The database this platform runs against is often remote — a managed
+instance in another region, or a pooler in front of one. A query then costs a
+network round trip rather than a millisecond. The dish catalogue ran eighty
+queries for one screen and took thirteen seconds; the same screen now runs
+six and takes under a second. A manager moving between two screens should not
+pay for the same arithmetic twice, and the arithmetic was never the slow
+part — the waiting was.
+
+**How it stays honest.** Every key carries a generation. When a scan is
+synced, an actual is saved or a menu is republished, the generation is bumped
+and the next read recomputes. A stale figure cannot survive a write, and no
+key scan is needed to expire the old ones. The cache is best effort: if it
+is unavailable, or the value cannot be stored, the figure is recomputed, so
+a cache problem never becomes a broken screen.
+
+**What it costs.** A figure on a screen that is read without a write can be
+up to sixty seconds out of date. The sixty seconds is deliberate: the
+figures come from services that are written up once, by one person, and then
+do not move until the next meal.
+
+---
+
+## 20. A batch of scans is resolved in a few queries, not one per scan
+
+**What.** `sync_attendance_batch` reads the services a batch names **once**,
+and resolves every scan in the batch from that. A service the batch
+introduces is created once and reused for every scan in the same slot.
+
+**Why.** The write path is the one that matters most and was the slowest.
+Every scan names the service it belongs to, and reading that name was a
+query per scan. Three thousand scans were three thousand round trips: at
+150 ms each, twenty minutes for a forty-five minute meal, with the counter
+standing still. The batch now runs at about **330 scans a second**, and the
+write is no longer the thing that holds the door up.
+
+**What it costs.** The resolver holds the services of a batch in memory,
+which is a few dozen rows for a real service window and nothing at all for
+the pathological case. It also means a scan naming a service that does not
+exist is refused up front rather than discovered one scan at a time, which
+is the behaviour that was wanted anyway.
+
+---
+
+## 21. Things that were tried and did not work
 
 Kept here because the next person will try them again.
 
@@ -368,6 +417,8 @@ Kept here because the next person will try them again.
 | Hashing 1,400 student passwords during the seed | PBKDF2 at ~1 s each dominated a 32-second seed |
 | `get_or_create` per student to build the register | ~2,800 queries; `bulk_create` is orders of magnitude faster |
 | `bulk_create` of `MealService` and `MenuSchedule` | *did* work — kept. The note is that `get_or_create` per row did not |
+| One `MealService` lookup per scan in `sync_attendance_batch` | 3,000 scans became 3,000 queries. Against a database in another region that is twenty minutes of the counter standing still. The services a batch names are now read **once** and the batch is resolved from that — about 330 scans a second |
+| Ordering a day's services by the meal's name | alphabetical order put Dinner before Lunch on every screen that lists a day. The default ordering is now the order the kitchen works in: breakfast, lunch, dinner, snack |
 | `TextChoices.values()` as a method | `TextChoices.values` is a **list**, not a method — it raises `TypeError` |
 | Django's `FileResponse` with a `Path` | Django 6.0 wants a file object, not a path — open the file and pass the handle |
 | An index on `WasteRecord.service_actual.service.date` | Django rejects a joined-field index (`models.E012`) — hence the denormalised `service_date` |
@@ -376,7 +427,7 @@ Kept here because the next person will try them again.
 
 ---
 
-## 20. What is deliberately not here
+## 22. What is deliberately not here
 
 | Not built | Why |
 |---|---|

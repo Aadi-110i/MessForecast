@@ -298,6 +298,51 @@ The migrations create indexes on the paths the reporting actually uses: service 
 forecast service, waste by service and dish, attendance by service and client UUID. The reporting
 queries are index-backed; none of them is a sequential scan over the whole history.
 
+### The connection pool, and the round trip
+
+When the database is not in the same building as the application, every query costs a network
+round trip. Two settings decide what that costs:
+
+| Setting | What it does | When it matters |
+|---|---|---|
+| `POSTGRES_CONN_MAX_AGE` | how long a connection is kept open before it is closed and reopened | keep it above the time between requests so a page does not pay for a new connection; keep it below the pool's idle timeout |
+| `POSTGRES_PORT` | which pooler port the application talks to | **5432 is session mode**: a connection is held for the whole `CONN_MAX_AGE`. **6543 is transaction mode**: the server session is handed back after each statement |
+
+A managed pooler with a small session limit is the constraint that bites. With session mode and
+`CONN_MAX_AGE` of 300, each worker process holds a scarce server connection for five minutes
+after its last request. Run a few processes — a web server, a Celery worker, a shell, a test
+run — and the pool is exhausted, and then every new connection waits for one to be freed:
+
+```
+FATAL: (EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15
+```
+
+Two things keep this away:
+
+1. **Use the transaction-mode port for a pooled database.** The application code does not change;
+   only `POSTGRES_PORT`. The server session is then released between statements, so the number of
+   sessions the pooler holds is the number of *concurrent statements*, not the number of workers.
+2. **Count the workers, not the pages.** With session mode, the limit is the number of processes
+   that touch the database at once. A deployment with a web server, a Celery worker and a beat
+   schedule needs three sessions, not one per request.
+
+The application does not refuse a request when the pool is full. `apps/core/db/base.py` wraps
+PostgreSQL's connection handling and asks again, three times, with a growing pause, when the
+refusal is the pool saying no rather than the database being broken. A genuine failure - wrong
+password, missing database - is raised at once, because retrying that would only make the error
+arrive later.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `POSTGRES_CONN_MAX_AGE` | `300` | how long a connection is kept open before it is closed and reopened |
+| `POSTGRES_POOL_RETRY_ATTEMPTS` | `3` | how many extra attempts to make when the pool is full |
+| `POSTGRES_POOL_RETRY_DELAY` | `0.5` | the first pause in seconds; it grows with each attempt |
+
+The figures on the reporting screens are held in a short cache for this reason: a screen that
+reads eight aggregates pays eight round trips if it does not, and eight round trips at 150 ms each
+is a screen that takes over a second to draw. See section 19 of
+[09-decisions.md](09-decisions.md).
+
 ---
 
 ## 8. The seeded demonstration data

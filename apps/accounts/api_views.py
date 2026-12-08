@@ -21,6 +21,7 @@ from .api_serializers import (
     ProfileSerializer,
 )
 from .permissions import CAPABILITIES
+from .security import revoke_refresh_tokens
 
 
 class TokenObtainPairView(TokenObtainPairView):
@@ -97,6 +98,9 @@ class ChangePasswordView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        # The refresh tokens the old password could still use are revoked,
+        # so a token taken before the change stops working.
+        revoke_refresh_tokens(user)
         if hasattr(request, "_request") and hasattr(request._request, "session"):
             update_session_auth_hash(request._request, user)
         return Response({"detail": "Password changed."})

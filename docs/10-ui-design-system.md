@@ -170,6 +170,11 @@ the day strip (`.k-day`), the brief (`.k-brief`), and the service states
    service. Where a figure does not exist, the screen says so.
 8. **A table column faces one way.** The header and every cell in it share
    an alignment. A date is a label; a figure is a number.
+9. **A surface's own classes are never overwritten.** A shared script that
+   paints a shared element toggles its **state** classes — `online`,
+   `offline` — and leaves the base class the surface chose alone. The
+   capture screen and the kitchen tablet both carry a status pill, and they
+   style it differently.
 
 ---
 

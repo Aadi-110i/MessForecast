@@ -68,6 +68,16 @@
     <span class="auth-field-error" data-error role="status" aria-live="polite" hidden></span>
   </div>
 
+  <div class="auth-field" data-field="email">
+    <svg aria-hidden="true"><use href="#i-user"></use></svg>
+    <label for="id_email">Email address</label>
+    <input type="email" name="email" id="id_email" autocomplete="email"
+           autocapitalize="none" spellcheck="false" placeholder="you@campus.example"
+           aria-describedby="id_email-help">
+    <span class="auth-field-help" id="id_email-help">Optional, but it is how a forgotten password is reset.</span>
+    <span class="auth-field-error" data-error role="status" aria-live="polite" hidden></span>
+  </div>
+
   <div class="auth-field" data-field="password">
     <svg aria-hidden="true"><use href="#i-lock"></use></svg>
     <label for="id_password">Password</label>
@@ -150,6 +160,7 @@
   var FIELD_BY_CODE = {
     code: 'code',
     username: 'username',
+    email: 'email',
     password: 'password',
     password_confirm: 'password_confirm'
   };
@@ -211,11 +222,15 @@
     // told at the field rather than after the round trip.
     var code = form.querySelector('[name=code]').value.trim();
     var username = form.querySelector('[name=username]').value.trim();
+    var email = form.querySelector('[name=email]').value.trim();
     var password = form.querySelector('[name=password]').value;
     var confirm = form.querySelector('[name=password_confirm]').value;
 
     if (!code) { fail('Enter the code from the mess office', 'code'); return; }
     if (!username) { fail('Choose a username', 'username'); return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      fail('That email address does not look right', 'email'); return;
+    }
     if (password.length < 8) { fail('Use at least 8 characters', 'password'); return; }
     if (password !== confirm) { fail('The two passwords do not match', 'password_confirm'); return; }
 

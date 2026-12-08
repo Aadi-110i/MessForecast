@@ -559,10 +559,13 @@
 
           <!-- Editorial Image Frame -->
           <div class="lp-showcase-frame">
-            <img class="lp-showcase-img"
-                 src="{% static 'img/landing/dough.jpg' %}"
-                 alt="Hands rolling flatbread dough on a floured wooden board with a rolling pin."
-                 width="1200" height="902" loading="lazy">
+            <picture>
+              <source srcset="{% static 'img/landing/dough.webp' %}" type="image/webp">
+              <img class="lp-showcase-img"
+                   src="{% static 'img/landing/dough.jpg' %}"
+                   alt="Hands rolling flatbread dough on a floured wooden board with a rolling pin."
+                   width="1200" height="902" loading="lazy" decoding="async">
+            </picture>
             <div class="lp-showcase-overlay" aria-hidden="true"></div>
 
             <!-- Floating Top Glass Badge -->

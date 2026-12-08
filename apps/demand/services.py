@@ -19,6 +19,7 @@ from django.db.models import Avg, Count, F, Q, Sum
 from django.db.models.functions import ExtractWeekDay, TruncDate, TruncWeek
 
 from apps.attendance.models import MealService
+from apps.core.caching import report_cached
 from apps.core.utils import as_date, weekday_name
 
 
@@ -27,6 +28,7 @@ def _weekday_label(value: int) -> str:
     return weekday_name(((value + 6) % 7) + 1)
 
 
+@report_cached("attendance_by_weekday")
 def attendance_by_weekday(
     start: dt.date,
     end: dt.date,
@@ -149,6 +151,7 @@ def attendance_by_day(
     ]
 
 
+@report_cached("attendance_by_period")
 def attendance_by_period(
     start: dt.date, end: dt.date, hall=None
 ) -> dict:
@@ -236,6 +239,7 @@ def dish_demand(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     ]
 
 
+@report_cached("attendance_summary")
 def attendance_summary(start: dt.date, end: dt.date, hall=None) -> dict:
     """Headline numbers for the dashboard."""
     queryset = MealService.objects.filter(date__gte=start, date__lte=end)

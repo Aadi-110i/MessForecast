@@ -415,6 +415,38 @@ The API route sets `Content-Type: text/csv`.
 forecast). The mix of the two across the seeded history is what makes the before/after
 comparison meaningful.
 
+**Writing.** `POST /api/actuals/` takes the same fields it returns, plus a
+`dish_actuals` list of the per-dish figures:
+
+```json
+{
+  "service": 3612,
+  "prepared_portions_total": 931,
+  "served_portions_total": 829,
+  "leftover_portions_total": 102,
+  "prep_mode": "FORECAST_GUIDED",
+  "attendance_actual": 319,
+  "dish_actuals": [
+    { "dish": 247, "prepared_portions": 310, "served_portions": 276 },
+    { "dish": 248, "prepared_portions": 400, "served_portions": 390 }
+  ]
+}
+```
+
+A service carries exactly one actual, so a `POST` for a service that already has one
+**replaces** that record rather than being refused. It answers `201` the first time and
+`200` when it replaced an existing record. The kitchen corrects a number by saving
+again, and that second save has to land.
+
+The `dish_actuals` rows are matched on the dish, so saving the same service twice
+updates them rather than creating a second row for the same dish. `leftover_portions`
+is derived from the two numbers (`prepared - served`), not taken from the request.
+
+**The trailing slash is required.** `/api/actuals` without it is answered with a
+redirect, and the browser rewrites the redirected `POST` into a `GET` — which asks for
+the read capability instead of the write one and comes back "Your role does not allow
+this action". Call `/api/actuals/`.
+
 `POST /api/actuals/{id}/recompute-waste/` recalculates the waste records for that actual. It is
 idempotent — running it twice leaves the same numbers.
 
@@ -775,23 +807,43 @@ themselves. Returns `403` when unauthenticated.
 
 Body: `{"old_password": "...", "new_password": "...", "new_password_confirm": "..."}`.
 Validates the current password and runs Django's password validators. Returns `200` on success.
+The refresh tokens the old password could still use are blacklisted, so a token taken before
+the change stops working.
 
 ### Password reset
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/accounts/password-reset/` | Forgot-password form |
-| POST | `/accounts/password-reset/request/` | Accept an email and, if an account matches, send a one-time reset link |
+| POST | `/accounts/password-reset/request/` | Accept an email address or a username and, if an account matches, send a one-time reset link |
 | GET | `/accounts/password-reset/confirm/<token>/` | Reset-password form for a valid link |
 | POST | `/accounts/password-reset/confirm/<token>/complete/` | Set a new password and spend the token |
 
-- Whether an email is registered is never confirmed or denied.
+- Whether an address is registered is never confirmed or denied. Every outcome that is not a
+  mistake on the reader's part ends on the same "check your email" page.
+- The link is sent to the address on the account, not to the address that was typed. A
+  username may be given instead of an address.
 - Tokens are single-use, time-limited (`PASSWORD_RESET_TIMEOUT_SECONDS`, default 1 hour), and
-  are revoked on use — a captured link cannot be replayed.
-- Changing a password deletes all of the user's outstanding refresh tokens.
-- Rate limited: 3 requests per email per hour, 10 per IP per hour.
+  are revoked on use — a captured link cannot be replayed. Only the newest link works; asking
+  for another one spends the older ones.
+- Changing a password blacklists every refresh token the account holds, so a token taken
+  before the change stops working. The browser sessions on other devices end by themselves,
+  because a session carries a hash of the password it was opened with.
+- The mail is sent from `PASSWORD_RESET_FROM_EMAIL`. A failure to send is logged, not shown:
+  the reader is told the same thing either way, and no token is left behind.
+- Rate limited: 10 requests per IP per hour (`PASSWORD_RESET_IP_LIMIT`), and 3 mails per
+  address per hour (`PASSWORD_RESET_EMAIL_LIMIT`). The per-address limit counts only the
+  mails that were actually sent, and going over it is never reported — saying so would tell
+  a stranger that the address is registered here. The window is
+  `PASSWORD_RESET_RATE_WINDOW_SECONDS` (default 1 hour). The counters live in the cache, so
+  point `CACHES` at a shared cache (Redis) when more than one worker process is running;
+  the local-memory cache counts per process.
 - Email is sent through the configured `DJANGO_EMAIL_BACKEND`; the console backend is used
   for local development so reset links are printed to the terminal.
+- An account only receives a reset link if it has an address on file. The address is carried
+  from the registration code (`RegistrationCode.email`), may be given on the registration
+  form, and may be added later on the profile page. One address belongs to one account, so
+  that a reset link can never reach the wrong person.
 
 ## 7. Capability-aware navigation and controls
 

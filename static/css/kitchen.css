@@ -1,10 +1,13 @@
 /* =========================================================================
-   MessForecast — kitchen & capture screens
+   MessForecast — the kitchen tablet
    -------------------------------------------------------------------------
-   These two screens live in a hot, wet room and are used by people wearing
-   gloves, standing up, in a forty-five-minute rush. Every rule below comes
-   from that, and the design language is the same daylight language as the
-   dashboard:
+   Two screens live in a hot, wet room and are used by people wearing gloves,
+   standing up, in a forty-five-minute rush:
+
+     - /kitchen/                 the service board: what is next
+     - /kitchen/actuals/<id>/    the write-up: what was cooked and served
+
+   Every rule below comes from that:
 
      - touch targets are never smaller than 72px on the short edge;
      - body copy is never smaller than 20px;
@@ -15,28 +18,59 @@
        never more than one thumb-reach away;
      - the whole screen works with the network down.
 
-   The ground is warm paper, the surfaces are the paper of a pass, the figures
-   are set in the display face with tabular numerals, and the brief the
-   kitchen reads is set on a sheet of its own.
+   THE LOOK. The kitchen pass. A commercial order rail is a dark, enamel
+   board with paper tickets clipped to it, so the ground here is the darkest
+   warm surface the palette has and the tickets are lit tiles standing off
+   it. Colour keeps its meaning: orange is the model and the one action on
+   the screen, and the deeper amber is anything still open. Nothing else is
+   coloured, and no number is coloured for decoration.
+
+   THE COLOURS. Every colour, font, space, radius and duration comes from
+   static/css/tokens.css. The roles below are derived from those tokens
+   (never a literal value) because the board is a dark surface and the
+   stock roles are written for paper.
    ========================================================================= */
 
+/* =========================================================================
+   The board
+   ========================================================================= */
 .k-shell {
+  /* Warm daylight paper palette matching the rest of MessForecast. */
+  --board: var(--color-paper);
+  --board-deep: var(--color-paper-3);
+  --board-tile: var(--color-card);
+  --board-tile-2: var(--color-paper-2);
+  --board-rule: rgba(23, 19, 15, 0.14);
+  --board-hair: rgba(23, 19, 15, 0.08);
+  --board-ink: var(--color-ink);
+  --board-ink-2: var(--color-ink-2);
+  --board-ink-3: var(--color-muted);
+  /* Anything still open. Amber, matching the daylight palette. */
+  --board-open: var(--color-accent-2);
+  --board-open-wash: rgba(168, 98, 10, 0.1);
+  /* The code face of the product, for the credential log and the one place a
+     credential is typed. */
+  --board-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+
   min-height: 100vh;
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--board);
+  color: var(--board-ink);
   font-size: 20px;
   line-height: 1.45;
   display: flex;
   flex-direction: column;
+  -webkit-font-smoothing: antialiased;
 }
 
+.k-shell a { color: var(--board-ink); }
+
 /* =========================================================================
-   Header
+   The header rail
    ========================================================================= */
 .k-ticket {
   position: relative;
-  background: var(--color-paper-2);
-  border-bottom: 1px solid var(--color-rule);
+  background: var(--board-deep);
+  border-bottom: 1px solid var(--board-rule);
 }
 .k-ticket-head {
   display: flex;
@@ -50,16 +84,16 @@
   align-items: center;
   gap: var(--space-xs);
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: var(--display-weight);
   font-size: var(--text-md);
   letter-spacing: var(--tracking-display);
   color: var(--color-accent-ink);
-  padding: 0.35rem 0.85rem;
+  padding: 0.4rem 0.9rem;
   background: linear-gradient(135deg, var(--color-accent), var(--color-accent-deep));
   border: 1px solid var(--color-accent-deep);
   border-radius: var(--radius-pill);
-  box-shadow: 0 2px 10px -2px rgba(176, 58, 3, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 var(--color-edge-lit);
+  flex: none;
 }
 .k-mark::before {
   content: "";
@@ -68,7 +102,6 @@
   height: 0.5rem;
   border-radius: 50%;
   background: var(--color-accent-ink);
-  box-shadow: 0 0 8px rgba(255, 252, 246, 0.9);
   flex: none;
 }
 .k-where { min-width: 0; }
@@ -78,11 +111,11 @@
   font-size: var(--text-xl);
   line-height: 1.05;
   letter-spacing: var(--tracking-display);
-  color: var(--color-ink);
+  color: var(--board-ink);
 }
 .k-where .k-when {
   font-size: 18px;
-  color: var(--color-muted);
+  color: var(--board-ink-3);
 }
 .k-head-right {
   margin-left: auto;
@@ -92,49 +125,50 @@
   flex-wrap: wrap;
 }
 
+/* A pill is a target, so it is glove sized. */
 .k-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-xs);
-  min-height: 2.75rem;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--color-rule);
+  min-height: var(--k-min);
+  padding: 0 var(--space-lg);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-pill);
-  background: var(--color-wash);
-  color: var(--color-ink-2);
+  background: var(--board-tile);
+  color: var(--board-ink-2);
   font-size: 18px;
   text-decoration: none;
   white-space: nowrap;
 }
-.k-pill:hover { background: var(--color-wash-strong); color: var(--color-ink); }
-.k-pill:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.k-pill:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .k-pill .dot {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 50%;
-  background: var(--color-ink-3);
+  background: var(--board-ink-3);
   flex: none;
 }
-/* Online is settled, so it takes the periwinkle. */
+/* Online is settled, so it takes the model colour. */
 .k-pill.online { border-color: var(--color-accent-deep); color: var(--color-accent); }
 .k-pill.online .dot { background: var(--color-accent); }
-/* Offline is open work, so it takes the apricot. */
+/* Offline is open work, so it takes the amber. */
 .k-pill.offline {
   border-color: var(--color-accent-2-deep);
-  background: var(--color-accent-2-wash);
-  color: var(--color-accent-2);
+  background: var(--board-open-wash);
+  color: var(--board-open);
 }
-.k-pill.offline .dot { background: var(--color-accent-2); }
+.k-pill.offline .dot { background: var(--board-open); }
 .k-pill.queued {
   border-color: var(--color-accent-2-deep);
-  background: var(--color-accent-2-wash);
-  color: var(--color-accent-2);
+  background: var(--board-open-wash);
+  color: var(--board-open);
 }
-.k-pill.queued .dot { background: var(--color-accent-2); animation: k-blink 1.1s steps(2, start) infinite; }
+.k-pill.queued .dot { background: var(--board-open); animation: k-blink 1.1s steps(2, start) infinite; }
 @keyframes k-blink { 50% { opacity: 0.2; } }
 
 /* =========================================================================
-   Body
+   The body
    ========================================================================= */
 .k-main {
   flex: 1;
@@ -142,15 +176,17 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
+  /* The action bar is pinned to the bottom of the window, so the last dish
+     row must be able to scroll clear of it. */
+  padding-bottom: var(--space-4xl);
 }
 @media (min-width: 60rem) { .k-main { padding: var(--space-xl) var(--space-lg); } }
 
 .k-card {
-  background: var(--k-surface);
-  color: var(--color-ink);
-  border: 1px solid var(--color-rule);
+  background: var(--board-tile);
+  color: var(--board-ink);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-card);
-  box-shadow: inset 0 1px 0 var(--color-edge-lit);
   overflow: hidden;
 }
 .k-card-head {
@@ -158,12 +194,12 @@
   font-weight: var(--display-weight);
   font-size: var(--text-lg);
   letter-spacing: var(--tracking-display);
-  color: var(--color-ink);
+  color: var(--board-ink);
   max-width: none;
   margin: 0;
   padding: var(--space-md) var(--space-lg);
-  background: var(--color-paper-2);
-  border-bottom: 1px solid var(--color-hair);
+  background: var(--board-tile-2);
+  border-bottom: 1px solid var(--board-hair);
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -185,8 +221,299 @@
 .k-summary {
   font-family: var(--font-body);
   font-size: 18px;
-  color: var(--color-muted);
+  color: var(--board-ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   The day meter — where the cook is in the day
+   ========================================================================= */
+.k-meter {
+  border: 1px solid var(--board-rule);
+  border-radius: var(--radius-card);
+  background: var(--board-tile);
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.k-meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+.k-meter-title {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-display);
+  color: var(--board-ink);
+}
+.k-meter-note { font-size: 18px; color: var(--board-ink-2); }
+
+/* The track. The lit part is the part of the day already written up; the
+   empty rail is the work still open. Reading it left to right, the cook
+   sees how much of the day is done. */
+.k-track {
+  position: relative;
+  height: 1.25rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--color-accent-2) 34%, var(--board));
+  overflow: hidden;
+}
+.k-track-done {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  transition: width var(--dur-long) var(--ease-out);
+}
+
+/* The three meals of the day, in the order they are served. */
+.k-meals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px dashed var(--board-hair);
+  padding-top: var(--space-md);
+}
+.k-meal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding-right: var(--space-md);
+}
+.k-meal-name {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-display);
+  color: var(--board-ink);
+}
+.k-meal-time {
+  font-size: 18px;
+  color: var(--board-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* The meal that still has work in it. The cook reads the spine first, so
+   this is what says where the day is. */
+.k-meal.is-live .k-meal-name { color: var(--color-accent); }
+.k-meal.is-live .k-meal-time { color: var(--board-ink-2); }
+.k-meal.is-live::before {
+  content: "";
+  display: block;
+  width: var(--space-xl);
+  height: 3px;
+  margin-bottom: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+@media (max-width: 45rem) { .k-meals { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); } }
+
+/* =========================================================================
+   The spine — the day as an ordered run of services
+   -------------------------------------------------------------------------
+   The view groups the services into stops in the order the kitchen works
+   them - breakfast, then lunch, then dinner - and marks the one service
+   that is next.
+   ========================================================================= */
+.k-stop {
+  border: 1px solid var(--board-rule);
+  border-radius: var(--radius-card);
+  background: var(--board-tile);
+  overflow: hidden;
+}
+.k-stop-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--board-tile-2);
+  border-bottom: 1px solid var(--board-hair);
+  flex-wrap: wrap;
+}
+.k-stop-meal {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-display);
+  color: var(--board-ink);
+  margin: 0;
+}
+.k-stop-time {
+  font-size: 18px;
+  color: var(--board-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.k-stop-count {
+  margin-left: auto;
+  font-size: 18px;
+  color: var(--board-ink-3);
+}
+
+.k-stop-open,
+.k-stop-ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.k-stop-ledger {
+  border-top: 1px dashed var(--board-hair);
+  background: rgba(23, 19, 15, 0.02);
+}
+
+/* A service on the spine: one line of the day's ledger. */
+.k-line { border-bottom: 1px solid var(--board-hair); }
+.k-line:last-child { border-bottom: 0; }
+.k-line-hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: var(--k-min);
+  padding: var(--space-sm) var(--space-lg);
+  text-decoration: none;
+  color: inherit;
+}
+.k-line-hit:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.k-line-hall {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-display);
+  color: var(--board-ink);
+  min-width: 0;
+}
+/* The hall, and under it the number that has turned up. The two are
+   separate lines, so the eye reads the name and the figure as two things
+   rather than one run of text. */
+.k-line-hall-name { display: block; }
+.k-line-turn {
+  display: block;
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: normal;
+  color: var(--board-ink-3);
+  margin-top: var(--space-3xs);
+}
+.k-line-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.05;
+}
+.k-line-count {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--board-ink);
+}
+.k-line-unit { font-size: 16px; color: var(--board-ink-3); }
+.k-line-state {
+  font-size: 16px;
+  color: var(--board-ink-3);
+  border: 1px solid var(--board-rule);
+  border-radius: var(--radius-pill);
+  padding: 0.15rem var(--space-sm);
+  white-space: nowrap;
+}
+.k-line-action {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: 18px;
+  letter-spacing: var(--tracking-display);
+  color: var(--board-ink-2);
+  white-space: nowrap;
+  justify-self: end;
+}
+
+/* The three states of a service, told apart by more than a pill. */
+
+/* Still open: amber, and the whole line is lit. The action on a supporting
+   line stays quiet, because the one action on the board is the button on
+   the live service. */
+.k-line--ready .k-line-state { color: var(--board-open); border-color: var(--board-open); }
+.k-line--ready .k-line-action { color: var(--board-ink-2); }
+
+/* No plan yet: dashed edge, everything quiet. */
+.k-line--waiting .k-line-state {
+  color: var(--board-ink-3);
+  border-style: dashed;
+}
+.k-line--waiting .k-line-hall { color: var(--board-ink-2); }
+
+/* Written up: recedes into the ledger. */
+.k-line--done .k-line-hall,
+.k-line--done .k-line-count { color: var(--board-ink-3); }
+.k-line--done .k-line-hit { min-height: 3.25rem; }
+.k-line--done .k-line-state {
+  color: var(--color-accent);
+  border-color: var(--color-accent-deep);
+}
+.k-line--done .k-line-action { color: var(--board-ink-3); }
+
+/* The one live service. The first open line of the first stop that still has
+   work is the next service of the day, and it is the only decision on the
+   board: the cook target set large, with the one action beside it. */
+.k-line--next {
+  background: var(--board-tile-2);
+  border-bottom: 1px solid var(--board-rule);
+  border-left: 3px solid var(--color-accent);
+}
+.k-line--next .k-line-hit {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-lg);
+  row-gap: var(--space-sm);
+}
+.k-line--next .k-line-hall {
+  font-size: var(--text-2xl);
+  grid-column: 1;
+}
+.k-line--next .k-line-goal {
+  grid-column: 1;
+  align-items: flex-start;
+}
+.k-line--next .k-line-count {
+  font-size: 5rem;
+  line-height: 0.9;
+  color: var(--color-accent);
+}
+.k-line--next .k-line-unit {
+  font-size: 18px;
+  color: var(--board-ink-2);
+}
+.k-line--next .k-line-state {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: end;
+  font-size: 18px;
+  color: var(--board-open);
+  border-color: var(--board-open);
+}
+.k-line--next .k-line-action {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  align-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--k-min);
+  min-width: 9rem;
+  padding: 0 var(--space-lg);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: var(--text-lg);
 }
 
 /* =========================================================================
@@ -194,9 +521,11 @@
    ========================================================================= */
 .k-stamps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--color-rule);
-  border-bottom: 1px solid var(--color-rule);
+  grid-template-columns: 1.4fr 1fr 1fr;
+  border: 1px solid var(--board-rule);
+  border-radius: var(--radius-card);
+  background: var(--board-tile);
+  overflow: hidden;
 }
 /* Two figures beside each other, not three: the capture screen counts the
    students who turned up against the strength registered for the hall. The
@@ -209,7 +538,7 @@
 .k-stamp {
   min-width: 0;
   padding: var(--space-lg);
-  border-left: 1px solid var(--color-hair);
+  border-left: 1px solid var(--board-hair);
   /* The figure in here is sized against this box, so it knows how much room
      it actually has. */
   container-type: inline-size;
@@ -218,24 +547,25 @@
 .k-stamp .s-label {
   display: block;
   font-size: 18px;
-  color: var(--color-muted);
+  color: var(--board-ink-2);
 }
 .k-stamp .s-value {
   display: block;
   margin-top: var(--space-2xs);
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 4rem;
+  font-size: 3.25rem;
   line-height: 1;
   letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
+  color: var(--board-ink);
   overflow-wrap: break-word;
   min-width: 0;
 }
-.k-stamp .s-sub { display: block; margin-top: var(--space-xs); font-size: 18px; color: var(--color-muted); }
+.k-stamp .s-sub { display: block; margin-top: var(--space-xs); font-size: 16px; color: var(--board-ink-3); }
 /* The number to act on. */
-.k-stamp.plan .s-value { color: var(--color-accent); }
+.k-stamp.plan .s-value { color: var(--color-accent); font-size: 4.5rem; }
+.k-stamp.plan .s-label { color: var(--board-ink); font-weight: 500; }
 
 /* =========================================================================
    Portion rows with glove-sized steppers
@@ -247,22 +577,50 @@
   align-items: center;
   gap: var(--space-lg);
   padding: var(--space-md) var(--space-lg);
-  border-bottom: 1px solid var(--color-hair);
+  border-bottom: 1px solid var(--board-hair);
 }
 .k-row:last-child { border-bottom: 0; }
 .k-dish {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.k-dish-name {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 1.6rem;
+  font-size: var(--text-xl);
   line-height: 1.1;
   letter-spacing: var(--tracking-display);
-  color: var(--color-ink);
+  color: var(--board-ink);
+}
+/* The dish picture. When the picture is missing the wordmark shows through
+   the tile, so a row is never a blank square. */
+.k-dish-art {
+  position: relative;
+  flex: none;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--board-hair);
+  background: var(--board-tile-2);
+  overflow: hidden;
+}
+.k-dish-art b {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-xl);
+  color: var(--board-ink-3);
 }
 .k-dish .k-dish-sub {
   display: block;
   font-family: var(--font-body);
   font-size: 18px;
-  color: var(--color-muted);
+  color: var(--board-ink-3);
   margin-top: var(--space-2xs);
 }
 .k-stepper { display: flex; align-items: stretch; gap: var(--space-xs); }
@@ -272,16 +630,16 @@
   font-family: var(--font-display);
   font-size: 2.25rem;
   line-height: 1;
-  border: 1px solid var(--color-rule);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-pill);
-  background: var(--color-wash);
-  color: var(--color-ink);
+  background: var(--board-tile-2);
+  color: var(--board-ink);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.k-stepper button:active { background: var(--color-wash-strong); transform: translateY(1px); }
-.k-stepper button:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 2px; }
+.k-stepper button:active { background: var(--color-accent-wash); transform: translateY(1px); }
+.k-stepper button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .k-stepper input {
   width: 7rem;
   height: var(--k-min);
@@ -292,13 +650,13 @@
   font-variant-numeric: tabular-nums;
   border: 1px solid var(--color-field-edge);
   border-radius: var(--radius-pill);
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--board-deep);
+  color: var(--board-ink);
   padding: 0 var(--space-xs);
 }
-.k-stepper input:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 2px; }
-.k-row.over .k-dish { color: var(--k-bad); }
-.k-row.short .k-dish { color: var(--k-warn); }
+.k-stepper input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.k-row.over .k-dish-name { color: var(--k-bad); }
+.k-row.short .k-dish-name { color: var(--board-open); }
 
 .k-flag {
   display: inline-block;
@@ -310,7 +668,89 @@
   vertical-align: middle;
 }
 .k-flag.over { color: var(--k-bad); background: var(--color-error-wash); }
-.k-flag.short { color: var(--k-warn); background: var(--color-accent-2-wash); }
+.k-flag.short { color: var(--board-open); background: var(--board-open-wash); }
+
+/* =========================================================================
+   The fields the cook fills in
+   ========================================================================= */
+.k-label {
+  display: block;
+  font-size: 18px;
+  color: var(--board-ink-2);
+}
+.k-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-md);
+}
+.k-input {
+  width: 100%;
+  min-height: var(--k-min);
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: 2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-field-lg);
+  padding: 0 var(--space-sm);
+  background: var(--board-deep);
+  color: var(--board-ink);
+}
+.k-input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.k-select {
+  width: 100%;
+  min-height: var(--k-min);
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: 1.25rem;
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-field-lg);
+  padding: 0 var(--space-sm);
+  background: var(--board-deep);
+  color: var(--board-ink);
+}
+.k-select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+/* The console styles every field against the body, so the tablet fields
+   answer it with the same weight: glove sized, dark, and set in the display
+   face with tabular figures. */
+body:not(.auth-shell) input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]).k-input,
+body:not(.auth-shell) .k-stepper input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]) {
+  min-height: var(--k-min);
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--board-deep);
+  color: var(--board-ink);
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-field-lg);
+}
+body:not(.auth-shell) select.k-select {
+  min-height: var(--k-min);
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: 1.25rem;
+  background: var(--board-deep);
+  color: var(--board-ink);
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-field-lg);
+}
+
+/* The leftover figure sits on its own line, with the flag beside it. */
+.k-leftover {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--board-hair);
+  border-radius: var(--radius-inner);
+  background: var(--board-tile-2);
+  margin-top: var(--space-lg);
+}
+.k-leftover .k-summary { font-size: var(--text-2xl); color: var(--board-ink); font-family: var(--font-display); font-weight: var(--display-weight); }
 
 /* =========================================================================
    Sticky action bar
@@ -322,23 +762,20 @@
   display: flex;
   gap: var(--space-sm);
   padding: var(--space-md) var(--space-lg);
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  box-shadow: var(--glass-hi);
-  border-top: 1px solid var(--color-rule);
+  background: var(--board-deep);
+  border-top: 1px solid var(--board-rule);
 }
 .k-btn {
   flex: 1;
   min-height: 5.25rem;
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 1.5rem;
+  font-size: var(--text-lg);
   letter-spacing: var(--tracking-display);
-  border: 1px solid var(--color-rule);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--color-ink);
+  color: var(--board-ink);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -349,14 +786,21 @@
   -webkit-tap-highlight-color: transparent;
 }
 .k-btn:active { transform: translateY(2px); }
-.k-btn:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 3px; }
+.k-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .k-btn.accent {
   background: var(--color-accent);
   color: var(--color-accent-ink);
   border-color: var(--color-accent);
   box-shadow: inset 0 1px 0 var(--color-edge-lit);
 }
-.k-btn.ghost { background: transparent; }
+.k-btn.ghost { background: var(--board-tile); }
+/* A button that sits in a line of text rather than in the action bar. */
+.k-btn--inline {
+  flex: 0 0 auto;
+  min-height: var(--k-min);
+  padding: 0 var(--space-lg);
+  font-size: var(--text-lg);
+}
 .k-btn:disabled, .k-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
@@ -368,10 +812,9 @@
   left: 50%;
   bottom: 8rem;
   transform: translateX(-50%) translateY(1.25rem);
-  background: var(--color-panel-2);
-  color: var(--color-ink);
-  border: 1px solid var(--color-rule);
-  box-shadow: var(--glass-hi);
+  background: var(--board-tile-2);
+  color: var(--board-ink);
+  border: 1px solid var(--board-rule);
   font-size: 20px;
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-control);
@@ -414,12 +857,12 @@
   line-height: 0.9;
   letter-spacing: var(--tracking-display);
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
+  color: var(--board-ink);
 }
 .k-count-sub {
   display: block;
   font-size: 18px;
-  color: var(--color-muted);
+  color: var(--board-ink-3);
 }
 
 /* The bar grows from its foot, so it never animates its own width. */
@@ -427,7 +870,7 @@
   height: 1rem;
   border-radius: var(--radius-control);
   overflow: hidden;
-  background: var(--color-wash-strong);
+  background: var(--board-tile-2);
   margin-top: var(--space-md);
 }
 .k-progress i {
@@ -441,70 +884,40 @@
   transition: transform var(--dur-short) var(--ease-out);
 }
 
-.k-input {
-  width: 100%;
-  min-height: var(--k-min);
-  font-family: var(--font-display);
-  font-weight: var(--display-weight);
-  font-size: 2rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--color-field-edge);
-  border-radius: var(--radius-field-lg);
-  padding: 0 var(--space-sm);
-  background: var(--color-paper);
-  color: var(--color-ink);
-}
-.k-input:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 2px; }
-
-.k-select {
-  width: 100%;
-  min-height: var(--k-min);
-  font-family: var(--font-display);
-  font-weight: var(--display-weight);
-  font-size: 1.25rem;
-  border: 1px solid var(--color-field-edge);
-  border-radius: var(--radius-field-lg);
-  padding: 0 var(--space-sm);
-  background: var(--color-paper);
-  color: var(--color-ink);
-}
-.k-select:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 2px; }
-
 .k-tap {
   width: 100%;
   min-height: 8.25rem;
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 1.75rem;
+  font-size: var(--text-lg);
   letter-spacing: var(--tracking-display);
-  border: 1px solid var(--color-rule);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-card);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .k-tap:active { transform: translateY(2px); }
-.k-tap:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 3px; }
-/* The primary capture method carries the periwinkle. */
+.k-tap:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+/* The primary capture method carries the model colour. */
 .k-tap { background: var(--color-accent); color: var(--color-accent-ink); }
 /* The second method is a ghost beside it. */
-.k-tap.rfid { background: var(--color-wash); color: var(--color-ink); }
+.k-tap.rfid { background: var(--board-tile); color: var(--board-ink); }
 
 /* The scan log holds credential identifiers, so it stays in the code face. */
 .k-log {
-  font-family: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  font-family: var(--board-mono);
   font-size: 16px;
-  background: var(--color-paper);
-  color: var(--color-ink-2);
-  border: 1px solid var(--color-hair);
+  background: var(--board-deep);
+  color: var(--board-ink-2);
+  border: 1px solid var(--board-hair);
   border-radius: var(--radius-control);
   padding: var(--space-sm);
   max-height: 14rem;
   overflow-y: auto;
 }
-.k-log div { padding: var(--space-2xs) 0; border-bottom: 1px solid var(--color-hair); }
+.k-log div { padding: var(--space-2xs) 0; border-bottom: 1px solid var(--board-hair); }
 .k-log div:last-child { border-bottom: 0; }
-.k-log .dupe { color: var(--color-accent-2); }
+.k-log .dupe { color: var(--board-open); }
 .k-log .new { color: var(--color-accent); }
 
 .k-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
@@ -514,9 +927,9 @@
 .k-video {
   width: 100%;
   margin-top: var(--space-md);
-  border: 1px solid var(--color-rule);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-control);
-  background: var(--color-shade);
+  background: var(--board-deep);
 }
 
 /* =========================================================================
@@ -531,80 +944,30 @@
   display: block;
   text-decoration: none;
   color: inherit;
-  border: 1px solid var(--color-rule);
+  border: 1px solid var(--board-rule);
   border-radius: var(--radius-card);
   padding: var(--space-lg);
-  background: var(--k-surface);
+  background: var(--board-tile);
   min-height: var(--k-min);
-  box-shadow: inset 0 1px 0 var(--color-edge-lit);
 }
-.k-service:hover { border-color: var(--color-accent-deep); }
-.k-service:focus-visible { outline: 4px solid var(--color-focus); outline-offset: 2px; }
+.k-service:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .k-service .sv-meal {
   display: block;
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 1.6rem;
+  font-size: var(--text-lg);
   letter-spacing: var(--tracking-display);
-  color: var(--color-ink);
+  color: var(--board-ink);
 }
-.k-service .sv-hall { display: block; font-size: 18px; color: var(--color-muted); }
+.k-service .sv-hall { display: block; font-size: 18px; color: var(--board-ink-3); }
 .k-service .sv-count {
   display: block;
   margin-top: var(--space-xs);
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 1.75rem;
+  font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
-}
-
-/* =========================================================================
-   The kitchen dashboard
-   -------------------------------------------------------------------------
-   The tablet's home. Three decisions on one screen: which service is next,
-   how much to cook, and whether it has been written up. Everything is a
-   tap. Nothing needs to be typed, and nothing depends on a cursor.
-   ========================================================================= */
-
-/* The day at a glance, in the same ruled style as the console figures but
-   at tablet scale. */
-.k-day {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--color-rule);
-  border-bottom: 1px solid var(--color-rule);
-}
-@media (max-width: 60rem) { .k-day { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 34rem) { .k-day { grid-template-columns: minmax(0, 1fr); } }
-.k-day > div {
-  min-width: 0;
-  padding: var(--space-lg);
-  border-left: 1px solid var(--color-hair);
-}
-.k-day > div:first-child { border-left: 0; }
-.k-day .d-label {
-  display: block;
-  font-size: 18px;
-  color: var(--color-muted);
-}
-.k-day .d-value {
-  display: block;
-  margin-top: var(--space-2xs);
-  font-family: var(--font-display);
-  font-weight: var(--display-weight);
-  font-size: 3rem;
-  line-height: 1;
-  letter-spacing: var(--tracking-display);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
-}
-.k-day .d-value.is-loss { color: var(--color-accent-2); }
-.k-day .d-note {
-  display: block;
-  margin-top: var(--space-2xs);
-  font-size: 16px;
-  color: var(--color-ink-3);
+  color: var(--board-ink);
 }
 
 /* A service on the dashboard carries its state, so the operator can see at
@@ -618,22 +981,22 @@
   border-radius: var(--radius-pill);
   font-size: 16px;
   font-weight: 500;
-  color: var(--color-muted);
-  background: var(--color-wash);
+  color: var(--board-ink-3);
+  background: var(--board-tile-2);
 }
 .k-service .sv-state.is-done {
   color: var(--color-accent);
   background: var(--color-accent-wash);
 }
 .k-service .sv-state.is-live {
-  color: var(--color-ink-2);
-  background: var(--color-wash-strong);
+  color: var(--board-open);
+  background: var(--board-open-wash);
 }
 .k-service .sv-goal {
   display: block;
   margin-top: var(--space-xs);
   font-size: 18px;
-  color: var(--color-muted);
+  color: var(--board-ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -649,12 +1012,12 @@
   color: var(--color-accent-ink);
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 1.4rem;
+  font-size: var(--text-lg);
   letter-spacing: var(--tracking-display);
 }
 .k-service .sv-open.is-quiet {
-  background: var(--color-wash);
-  color: var(--color-ink);
+  background: var(--board-tile-2);
+  color: var(--board-ink);
 }
 
 /* A short line of guidance under the day figures. It says what to do next,
@@ -664,34 +1027,56 @@
   align-items: center;
   gap: var(--space-sm);
   font-size: 20px;
-  color: var(--color-ink-2);
+  color: var(--board-ink-2);
 }
-.k-brief-line strong { color: var(--color-ink); font-weight: 500; }
+.k-brief-line strong { color: var(--board-ink); font-weight: 500; }
 
 /* =========================================================================
-   The brief the cook reads, set on bone
+   The brief the cook reads, set below the work
    ========================================================================= */
-/* The brief grows with what it has to say. */
 .k-brief {
-  display: grid;
-  place-items: center;
-  min-height: 18rem;
-  padding: var(--space-xl);
+  border: 1px dashed var(--board-rule);
   border-radius: var(--radius-card);
-  background: var(--color-well);
-  color: var(--color-well-ink);
-  box-shadow: var(--shadow-card);
+  background: var(--board-tile);
+  padding: var(--space-lg);
 }
 .k-brief-inner {
   width: 100%;
-  max-width: 40rem;
-  padding: var(--space-lg);
-  border-radius: var(--radius-inner);
-  background: var(--color-card);
-  color: var(--color-well-ink);
+  max-width: 46rem;
 }
-.k-brief-inner h3 { color: var(--color-well-ink); }
-.k-brief-inner p { color: var(--color-well-muted); font-size: 20px; }
+.k-brief-inner h3 {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-display);
+  color: var(--board-ink);
+  margin: 0 0 var(--space-xs);
+}
+.k-brief-inner p { color: var(--board-ink-2); font-size: 20px; }
+
+/* =========================================================================
+   The indent table
+   ========================================================================= */
+.k-indent .table-wrap {
+  border: 1px solid var(--board-hair);
+  border-radius: var(--radius-inner);
+  overflow-x: auto;
+}
+.k-indent .ledger {
+  /* The console sets the ledger small. On the tablet it is read at arm's
+     length, so it keeps the screen's own size. */
+  font-size: 1em;
+  color: var(--board-ink-2);
+}
+.k-indent .ledger thead th {
+  font-size: 1em;
+  color: var(--board-ink-2);
+  border-bottom: 1px solid var(--board-rule);
+}
+.k-indent .ledger tbody td { border-bottom: 1px solid var(--board-hair); }
+.k-indent .ledger tbody tr:last-child td { border-bottom: 0; }
+.k-indent .ledger .metric { color: var(--board-ink); }
+.k-indent .ledger .num { color: var(--board-ink-2); font-variant-numeric: tabular-nums; }
 
 /* =========================================================================
    Shared pieces used by both screens
@@ -702,17 +1087,6 @@
   gap: var(--space-lg);
   min-width: 0;
 }
-.k-label {
-  display: block;
-  font-size: 18px;
-  color: var(--color-muted);
-}
-.k-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: var(--space-md);
-}
-/* Credential entry beside the button that records it. */
 .k-manual {
   display: flex;
   gap: var(--space-xs);
@@ -722,22 +1096,42 @@
   flex: 1 1 14rem;
   min-width: 12rem;
   text-align: left;
-  font-family: ui-monospace, "Cascadia Mono", "Consolas", monospace;
-  font-size: 1.5rem;
+  font-family: var(--board-mono);
+  font-size: var(--text-lg);
 }
 .k-manual .k-btn {
   flex: 0 0 12rem;
   min-height: var(--k-min);
-  font-size: 1.25rem;
+  font-size: var(--text-lg);
 }
-.k-prose { font-size: 20px; color: var(--color-ink-2); }
+.k-prose { font-size: 20px; color: var(--board-ink-2); }
 .k-prose p { margin: 0 0 var(--space-sm); }
 .k-prose p:last-child { margin-bottom: 0; }
 .k-empty {
   display: grid;
   gap: var(--space-xs);
   justify-items: start;
-  padding: var(--space-2xl) var(--space-lg);
+  padding: var(--space-xl) var(--space-lg);
 }
-.k-empty h3 { font-size: var(--text-lg); color: var(--color-ink); }
-.k-empty p { color: var(--color-muted); font-size: 20px; max-width: 46ch; }
+.k-empty h3 { font-size: var(--text-lg); color: var(--board-ink); }
+.k-empty p { color: var(--board-ink-2); font-size: 20px; max-width: 46ch; }
+.k-empty code {
+  font-family: var(--board-mono);
+  font-size: 0.9em;
+  color: var(--board-ink);
+  background: var(--board-tile-2);
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-inner);
+}
+
+/* =========================================================================
+   Motion, and the room it is used in
+   ========================================================================= */
+@media (prefers-reduced-motion: reduce) {
+  .k-track-done { transition: none; }
+  .k-pill.queued .dot { animation: none; }
+  .k-toast { transition: none; }
+  .k-stepper button:active,
+  .k-btn:active,
+  .k-tap:active { transform: none; }
+}

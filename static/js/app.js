@@ -76,7 +76,12 @@
     var pill = document.getElementById('net-pill');
     var label = document.getElementById('net-label');
     if (pill && label) {
-      pill.className = 'k-pill ' + (online ? 'online' : 'offline');
+      /* The state classes are toggled, not the whole class list replaced.
+         Each surface styles its own pill - the capture screen has its own,
+         and the kitchen has another - so overwriting it here would strip a
+         surface's styling and any other state class it had set. */
+      pill.classList.toggle('online', online);
+      pill.classList.toggle('offline', !online);
       label.textContent = online ? 'Online' : 'Offline';
     }
     document.body.setAttribute('data-online', online ? '1' : '0');

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
@@ -205,6 +206,9 @@ class ProfileTests(JWTAuthBase):
 
 class PasswordResetTests(TestCase):
     def setUp(self):
+        # The reset flow keeps its rate-limit counters in the cache, and
+        # they would otherwise carry over from one test to the next.
+        cache.clear()
         self.client = APIClient()
         self.user = make_user("resetuser", User.Role.STUDENT, identifier="S002")
         self.user.set_password("oldpass1234")

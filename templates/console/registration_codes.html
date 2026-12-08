@@ -26,6 +26,7 @@
                 <th>Role</th>
                 <th>Hall</th>
                 <th>Name</th>
+                <th>Issued by</th>
                 <th>Expires</th>
                 <th>State</th>
               </tr>
@@ -36,7 +37,11 @@
                   <td class="metric">{{ c.code }}</td>
                   <td>{{ role_labels|get_item:c.role }}</td>
                   <td>{{ c.hall.code|default:"—" }}</td>
-                  <td>{{ c.full_name|default:"—" }}</td>
+                  <td>
+                    {{ c.full_name|default:"—" }}
+                    {% if c.email %}<br><span class="hint">{{ c.email }}</span>{% endif %}
+                  </td>
+                  <td>{{ c.issued_by.username|default:"—" }}</td>
                   <td>{{ c.expires_on|date:"d M Y" }}</td>
                   <td>
                     {% if c.status == 'REDEEMED' %}
@@ -72,6 +77,7 @@
           {% include "components/field.html" with label="Role" name="role" type="select" options=roles option_value=0 option_label=1 required=True %}
           {% include "components/field.html" with label="Hall" name="hall" type="select" options=halls option_value="id" option_label="name" placeholder="No hall" help="Only for kitchen staff and students." %}
           {% include "components/field.html" with label="Name" name="full_name" help="Pre-fills the account for the person you issue it to." %}
+          {% include "components/field.html" with label="Email address" name="email" type="email" help="Carried into the account, and used to send a forgotten password back. Optional." %}
           {% include "components/field.html" with label="Student identifier" name="student_identifier" help="The credential on the student card or tag." %}
           {% include "components/field.html" with label="Notes" name="notes" type="textarea" rows=2 %}
           <div class="c-actions">

@@ -143,10 +143,25 @@ def cost_map_for(ingredients, on_date: dt.date | None = None, hall=None) -> dict
     return chosen
 
 
-def dish_costs(dishes, on_date: dt.date | None = None, hall=None) -> dict:
-    """Portion cost for every dish, keyed by dish id."""
+def dish_costs(dishes, on_date: dt.date | None = None, hall=None, recipes=None) -> dict:
+    """Portion cost for every dish, keyed by dish id.
+
+    ``recipes`` is the map from :func:`active_recipes_for`. It is optional:
+    when the dishes already carry their active recipe, attached by
+    :func:`active_dishes`, that is used instead. Reading the recipe table a
+    second time doubled the cost of the recipe screen, and every one of
+    those reads is a round trip to a database that is often far away.
+    """
     on_date = on_date or dt.date.today()
-    recipes = active_recipes_for(dishes, on_date)
+    if recipes is None:
+        if dishes and all(hasattr(dish, "_active_recipe") for dish in dishes):
+            recipes = {
+                dish.pk: dish._active_recipe
+                for dish in dishes
+                if dish._active_recipe is not None
+            }
+        else:
+            recipes = active_recipes_for(dishes, on_date)
     ingredient_ids = {
         item.ingredient_id
         for recipe in recipes.values()
@@ -224,6 +239,48 @@ def dish_references(dish: Dish) -> dict:
         "actuals": DishActual.objects.filter(dish=dish).count(),
         "waste": WasteRecord.objects.filter(dish=dish).count(),
     }
+
+
+def dish_reference_counts(dishes) -> dict:
+    """The same counts as :func:`dish_references`, for a whole list at once.
+
+    Asking for one dish at a time costs four queries per dish, so a
+    catalogue of twenty dishes cost eighty queries and the screen waited
+    on the database for the length of a coffee break. Counting them in
+    four grouped queries costs the same whatever the catalogue holds.
+
+    Returns ``{dish_id: {"menus": n, "plans": n, "actuals": n, "waste": n}}``.
+    """
+    from apps.actuals.models import DishActual
+    from apps.menu.models import MenuItem
+    from apps.planning.models import PreparationLine
+    from apps.waste.models import WasteRecord
+
+    dish_ids = [dish.pk for dish in dishes]
+    counts: dict = {
+        dish_id: {"menus": 0, "plans": 0, "actuals": 0, "waste": 0}
+        for dish_id in dish_ids
+    }
+    if not dish_ids:
+        return counts
+
+    grouped = (
+        ("menus", MenuItem),
+        ("plans", PreparationLine),
+        ("actuals", DishActual),
+        ("waste", WasteRecord),
+    )
+    for key, model in grouped:
+        rows = (
+            model.objects.filter(dish_id__in=dish_ids)
+            .values("dish_id")
+            .annotate(total=Count("id"))
+        )
+        for row in rows:
+            if row["dish_id"] in counts:
+                counts[row["dish_id"]][key] = row["total"]
+
+    return counts
 
 
 def create_dish(

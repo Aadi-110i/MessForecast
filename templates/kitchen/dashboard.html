@@ -27,7 +27,7 @@
 </script>
 {% csrf_token %}
 
-<!-- ===================== The ticket ===================== -->
+<!-- ===================== The rail ===================== -->
 <header class="k-ticket">
   <div class="k-ticket-head">
     <span class="k-mark">MessForecast</span>
@@ -47,65 +47,89 @@
 
 <main class="k-main">
 
-  <!-- ===================== The day at a glance ===================== -->
-  <section class="k-day" aria-label="Today at a glance">
-    <div>
-      <span class="d-label">Services today</span>
-      <span class="d-value">{{ totals.services }}</span>
-      <span class="d-note">{% if totals.outstanding %}{{ totals.outstanding }} still to write up{% else %}All written up{% endif %}</span>
-    </div>
-    <div>
-      <span class="d-label">Turned up</span>
-      <span class="d-value">{{ totals.turnout }}</span>
-      <span class="d-note">Scans so far today</span>
-    </div>
-    <div>
-      <span class="d-label">Portions to cook</span>
-      <span class="d-value">{{ totals.to_prepare }}</span>
-      <span class="d-note">Across today's plans</span>
-    </div>
-    <div>
-      <span class="d-label">Left over</span>
-      <span class="d-value{% if totals.leftover %} is-loss{% endif %}">{{ totals.leftover }}</span>
-      <span class="d-note">Recorded portions</span>
-    </div>
-  </section>
-
-  {% if rows %}
-    <p class="k-brief-line">
-      {% if totals.outstanding %}
-        <strong>{{ totals.outstanding }}</strong> of {{ totals.services }} services still need writing up.
-      {% else %}
-        <strong>All done.</strong> Every service today has been written up.
-      {% endif %}
-    </p>
-
-    <!-- ===================== The services ===================== -->
-    <div class="k-services">
-      {% for r in rows %}
-        <a class="k-service" href="{% url 'kitchen-actuals' r.service.id %}">
-          <span class="sv-meal">{{ r.service.get_meal_display }}</span>
-          <span class="sv-hall">{{ r.service.hall.name }}</span>
-
-          <span class="sv-count">{{ r.turnout }}</span>
-          <span class="k-count-sub">turned up</span>
-
-          {% if r.target %}
-            <span class="sv-goal">Cook {{ r.target }} portions</span>
-          {% elif r.forecast %}
-            <span class="sv-goal">Expect {{ r.forecast.predicted_attendance|floatformat:0 }}</span>
+  {% if stops %}
+    <!-- ===================== Where the day is ===================== -->
+    <!-- The track is the day: the part already written up is lit, the part
+         still open is the empty track waiting to be filled. -->
+    <section class="k-meter" aria-label="The day so far">
+      <div class="k-meter-head">
+        <span class="k-meter-title">The day so far</span>
+        <span class="k-meter-note">
+          {% if totals.outstanding %}
+            {{ totals.outstanding }} of {{ totals.services }} services still to write up
           {% else %}
-            <span class="sv-goal">No plan for this service</span>
+            Every service written up
           {% endif %}
+        </span>
+      </div>
+      <div class="k-track" role="img" aria-label="{{ totals.services }} services today, {{ totals.outstanding }} still to write up">
+        <span class="k-track-done" style="width: {% widthratio totals.done totals.services 100 %}%"></span>
+      </div>
+      <ol class="k-meals">
+        {% for stop in stops %}
+          <li class="k-meal{% if stop.open.0.is_next %} is-live{% endif %}">
+            <span class="k-meal-name">{{ stop.label }}</span>
+            <span class="k-meal-time">{{ stop.time }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
 
-          <span class="sv-state{% if r.state == 'done' %} is-done{% elif r.state == 'ready' %} is-live{% endif %}">{{ r.state_label }}</span>
+    <!-- ===================== The spine ===================== -->
+    <!-- The day as an ordered run of stops: breakfast, then lunch, then
+         dinner. Within a stop the open work comes first and what is already
+         written up recedes into the ledger below it, so the first open line
+         of the board is always the next service of the day. -->
+    {% for stop in stops %}
+      <section class="k-stop" aria-label="{{ stop.label }}">
+        <header class="k-stop-head">
+          <h2 class="k-stop-meal">{{ stop.label }}</h2>
+          <span class="k-stop-time">{{ stop.time }}</span>
+          <span class="k-stop-count">{{ stop.total }} service{{ stop.total|pluralize }}</span>
+        </header>
 
-          <span class="sv-open{% if r.state == 'done' %} is-quiet{% endif %}">
-            {% if r.state == 'done' or not user|can:"RECORD_ACTUALS" %}View{% else %}Start{% endif %}
-          </span>
-        </a>
-      {% endfor %}
-    </div>
+        <ul class="k-stop-open">
+          {% for r in stop.open %}
+            <li class="k-line k-line--{{ r.state }}{% if r.is_next %} k-line--next{% endif %}">
+              <a class="k-line-hit" href="{% url 'kitchen-actuals' r.service.id %}">
+                <span class="k-line-hall">
+                  <span class="k-line-hall-name">{{ r.service.hall.name }}</span>
+                  <span class="k-line-turn">{{ r.turnout }} turned up</span>
+                </span>
+                <span class="k-line-goal">
+                  <span class="k-line-count">{% if r.target %}{{ r.target }}{% else %}0{% endif %}</span>
+                  <span class="k-line-unit">{% if r.target %}portions to cook{% else %}no plan yet{% endif %}</span>
+                </span>
+                <span class="k-line-state">{{ r.state_label }}</span>
+                <span class="k-line-action">
+                  {% if r.state == "done" or not user|can:"RECORD_ACTUALS" %}View{% else %}Start{% endif %}
+                </span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+
+        <ul class="k-stop-ledger">
+          {% for r in stop.done %}
+            <li class="k-line k-line--done">
+              <a class="k-line-hit" href="{% url 'kitchen-actuals' r.service.id %}">
+                <span class="k-line-hall">
+                  <span class="k-line-hall-name">{{ r.service.hall.name }}</span>
+                  <span class="k-line-turn">{{ r.turnout }} turned up</span>
+                </span>
+                <span class="k-line-goal">
+                  <span class="k-line-count">{% if r.target %}{{ r.target }}{% else %}0{% endif %}</span>
+                  <span class="k-line-unit">{% if r.target %}portions cooked{% else %}no plan{% endif %}</span>
+                </span>
+                <span class="k-line-state">{{ r.state_label }}</span>
+                <span class="k-line-action">View</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+
   {% else %}
     <div class="k-card">
       <div class="k-card-body">

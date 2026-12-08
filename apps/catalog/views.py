@@ -190,9 +190,16 @@ CATEGORY_SHORT = {
 
 def _dish_rows():
     """Every dish, with the counts that decide whether it can be deleted."""
+    dishes = list(Dish.objects.all().order_by("name"))
+    # One grouped count per holding table, rather than four counts per
+    # dish. The catalogue is twenty-odd dishes today and four queries per
+    # dish made the screen one of the slowest in the console.
+    counts = catalog_services.dish_reference_counts(dishes)
     rows = []
-    for dish in Dish.objects.all().order_by("name"):
-        references = catalog_services.dish_references(dish)
+    for dish in dishes:
+        references = counts.get(
+            dish.pk, {"menus": 0, "plans": 0, "actuals": 0, "waste": 0}
+        )
         rows.append(
             {
                 "dish": dish,

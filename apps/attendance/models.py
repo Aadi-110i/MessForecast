@@ -14,6 +14,7 @@ import uuid as uuid_lib
 from decimal import Decimal
 
 from django.db import models
+from django.db.models import Case, IntegerField, When
 from django.utils import timezone
 
 from apps.core.constants import CaptureMethod, MealType, PrepMode
@@ -43,7 +44,22 @@ class MealService(TimeStampedModel):
     attendance_count = models.PositiveIntegerField(default=0, db_index=True)
 
     class Meta:
-        ordering = ["-date", "meal", "hall"]
+        # The meals are ordered by the order they are served, not by their
+        # names. Alphabetical order would put Dinner before Lunch, which is
+        # the order the kitchen does not work in and the order no reader
+        # expects to read a day in.
+        ordering = [
+            "-date",
+            Case(
+                When(meal=MealType.BREAKFAST, then=0),
+                When(meal=MealType.LUNCH, then=1),
+                When(meal=MealType.DINNER, then=2),
+                When(meal=MealType.SNACK, then=3),
+                default=4,
+                output_field=IntegerField(),
+            ),
+            "hall",
+        ]
         constraints = [
             models.UniqueConstraint(fields=["hall", "date", "meal"], name="uniq_meal_service_slot"),
         ]

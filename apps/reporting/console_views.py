@@ -25,8 +25,11 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.accounts.permissions import has_capability
 from apps.accounts.models import User
 from apps.actuals.models import ServiceActual
+from apps.attendance import strength
 from apps.attendance.models import AttendanceAudit, MealService
 from apps.catalog.models import DiningHall
+from apps.core.caching import cached_report
+from apps.core.console import selected_hall
 from apps.core.constants import EventType, MealType
 from apps.core.utils import csv_response
 from apps.events import services as event_services
@@ -37,6 +40,36 @@ from apps.planning.models import PreparationPlan
 from apps.reporting import services as reporting
 from apps.waste import services as waste_services
 from apps.waste.models import WasteRecord
+
+
+def _reports_counts(start: dt.date, end: dt.date) -> dict:
+    """The counts the reports catalogue shows.
+
+    Every count on this screen is asked for at least twice - once for the
+    figure at the top and once for the row in the table below. Each count
+    is a round trip to the database, so each one is taken once and kept.
+    """
+    return {
+        "services": MealService.objects.filter(date__gte=start, date__lte=end).count(),
+        "actuals": ServiceActual.objects.filter(
+            service__date__gte=start, service__date__lte=end
+        ).count(),
+        "forecasts": Forecast.objects.filter(
+            service__date__gte=start, service__date__lte=end
+        ).count(),
+        "schedules": MenuSchedule.objects.filter(date__gte=start, date__lte=end).count(),
+        "published": MenuSchedule.objects.filter(
+            date__gte=start, date__lte=end, is_published=True
+        ).count(),
+        "audits": AttendanceAudit.objects.filter(batch_started_at__date__gte=start).count(),
+        "plans": PreparationPlan.objects.filter(
+            service__date__gte=start, service__date__lte=end
+        ).count(),
+        "waste": WasteRecord.objects.filter(
+            service_date__gte=start, service_date__lte=end
+        ).count(),
+        "menus": Menu.objects.filter(is_active=True).count(),
+    }
 
 
 @login_required
@@ -58,6 +91,19 @@ def reports_catalogue(request):
     start = today - dt.timedelta(days=28)
     end = today
 
+    counts = cached_report(
+        "console_reports_counts", lambda: _reports_counts(start, end), str(start), str(end)
+    )
+    service_count = counts["services"]
+    actual_count = counts["actuals"]
+    forecast_count = counts["forecasts"]
+    schedule_count = counts["schedules"]
+    published_count = counts["published"]
+    audit_count = counts["audits"]
+    plan_count = counts["plans"]
+    waste_count = counts["waste"]
+    menu_count = counts["menus"]
+
     context = {
         "today": today,
         "start": start,
@@ -65,30 +111,30 @@ def reports_catalogue(request):
         "figures": [
             {
                 "label": "Services in window",
-                "value": MealService.objects.filter(date__gte=start, date__lte=end).count(),
+                "value": service_count,
                 "note": "Every service scheduled in the last 28 days",
             },
             {
                 "label": "Actuals recorded",
-                "value": ServiceActual.objects.filter(service__date__gte=start, service__date__lte=end).count(),
+                "value": actual_count,
                 "note": "Prepared, served and leftover, per service",
             },
             {
                 "label": "Forecasts to score",
-                "value": Forecast.objects.filter(service__date__gte=start, service__date__lte=end).count(),
+                "value": forecast_count,
                 "note": "Each one can be compared with what turned up",
             },
             {
                 "label": "Schedule rows",
-                "value": MenuSchedule.objects.filter(date__gte=start, date__lte=end).count(),
-                "note": f"{MenuSchedule.objects.filter(date__gte=start, date__lte=end, is_published=True).count()} published",
+                "value": schedule_count,
+                "note": f"{published_count} published",
             },
         ],
         "reports": [
             {
                 "name": "Service ledger",
                 "answers": "Every service with its forecast, its plan and what was actually served",
-                "rows": MealService.objects.filter(date__gte=start, date__lte=end).count(),
+                "rows": service_count,
                 "format": "CSV",
                 "url": "/console/export/service-ledger.csv",
                 "capability": "VIEW_WASTE_COST",
@@ -96,7 +142,7 @@ def reports_catalogue(request):
             {
                 "name": "Attendance sync log",
                 "answers": "What each tablet sent, what was created, and what was rejected",
-                "rows": AttendanceAudit.objects.filter(batch_started_at__date__gte=start).count(),
+                "rows": audit_count,
                 "format": "CSV",
                 "url": "/console/export/attendance.csv",
                 "capability": "RECORD_ATTENDANCE",
@@ -104,7 +150,7 @@ def reports_catalogue(request):
             {
                 "name": "Ingredient indent",
                 "answers": "What to buy for one preparation plan, in the procurement format",
-                "rows": PreparationPlan.objects.filter(service__date__gte=start, service__date__lte=end).count(),
+                "rows": plan_count,
                 "format": "CSV",
                 "url": "/dashboard/planning/",
                 "capability": "VIEW_PREPARATION_PLAN",
@@ -112,7 +158,7 @@ def reports_catalogue(request):
             {
                 "name": "Waste by dish",
                 "answers": "What was thrown away, how much of it, and what it cost",
-                "rows": WasteRecord.objects.filter(service_date__gte=start, service_date__lte=end).count(),
+                "rows": waste_count,
                 "format": "On screen",
                 "url": "/dashboard/waste/",
                 "capability": "VIEW_WASTE_COST",
@@ -120,7 +166,7 @@ def reports_catalogue(request):
             {
                 "name": "Forecast accuracy",
                 "answers": "How close the forecast landed, by meal and by hall",
-                "rows": Forecast.objects.filter(service__date__gte=start, service__date__lte=end).count(),
+                "rows": forecast_count,
                 "format": "On screen",
                 "url": "/dashboard/accuracy/",
                 "capability": "VIEW_ACCURACY",
@@ -128,9 +174,9 @@ def reports_catalogue(request):
         ],
         "window_specs": [
             {"name": "Window", "value": f"{start.strftime('%d %b')} to {end.strftime('%d %b %Y')}"},
-            {"name": "Menu cycles", "value": Menu.objects.filter(is_active=True).count()},
-            {"name": "Waste records", "value": WasteRecord.objects.filter(service_date__gte=start, service_date__lte=end).count()},
-            {"name": "Sync batches", "value": AttendanceAudit.objects.filter(batch_started_at__date__gte=start).count()},
+            {"name": "Menu cycles", "value": menu_count},
+            {"name": "Waste records", "value": waste_count},
+            {"name": "Sync batches", "value": audit_count},
         ],
     }
     return render(request, "console/reports.html", context)
@@ -178,19 +224,35 @@ def settings_overview(request):
         event_heading = "Add an event"
         event_button = "Add the event"
 
+    # The window figures are read once and used twice - in the context and
+    # in the window list. Reading them twice meant two identical heavy
+    # aggregates, and a round trip to the database is not free.
+    waste_totals = waste_services.waste_totals(window_start, today, None)
+    accuracy = reporting.accuracy_summary(window_start, today, None)
+
+    # The people list is a sample, not the whole register: it is the overview
+    # screen, and the full list with its search lives at /console/people/.
+    # Reading every account here cost seconds on a campus-sized register.
+    halls = list(DiningHall.objects.all().order_by("name"))
+    people_total = User.objects.count()
+    people = list(
+        User.objects.select_related("hall").order_by("role", "username")[:60]
+    )
+
     context = {
         "today": today,
         "start": window_start,
-        "halls": DiningHall.objects.all().order_by("name"),
+        "halls": halls,
         "level_configs": ServiceLevelConfig.objects.select_related("hall").order_by(
             "-effective_from", "hall__code", "meal"
         ),
         "events": CalendarEvent.objects.filter(is_active=True).order_by("-start_date")[:20],
-        "people": User.objects.select_related("hall").order_by("role", "username"),
+        "people": people,
+        "people_total": people_total,
         "roles": User.Role.choices,
         "capability_rows": _capability_matrix(),
-        "waste_totals": waste_services.waste_totals(window_start, today, None),
-        "accuracy": reporting.accuracy_summary(window_start, today, None),
+        "waste_totals": waste_totals,
+        "accuracy": accuracy,
         "event_type_choices": EventType.choices,
         "meal_choices": MealType.choices,
         "event_values": event_values,
@@ -203,9 +265,9 @@ def settings_overview(request):
         "form_error": request.GET.get("error", ""),
         "window_specs": [
             {"name": "Window", "value": f"{window_start.strftime('%d %b')} to {today.strftime('%d %b %Y')}"},
-            {"name": "Waste cost", "value": f"₹{waste_services.waste_totals(window_start, today, None).get('waste_cost', 0):,.0f}", "tone": "loss"},
-            {"name": "Forecast error", "value": f"{reporting.accuracy_summary(window_start, today, None).get('mape_pct', 0)}%"},
-            {"name": "Halls", "value": DiningHall.objects.count()},
+            {"name": "Waste cost", "value": f"₹{waste_totals.get('waste_cost', 0):,.0f}", "tone": "loss"},
+            {"name": "Forecast error", "value": f"{accuracy.get('mape_pct', 0)}%"},
+            {"name": "Halls", "value": len(halls)},
         ],
     }
     return render(request, "console/settings.html", context)
@@ -226,6 +288,137 @@ def _capability_matrix() -> list[dict]:
             }
         )
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Strength and live attendance
+# ---------------------------------------------------------------------------
+
+
+@login_required
+@require_GET
+def strength_console(request):
+    """How many students the mess is registered for, and how many have come.
+
+    The administrator watches this while the counter is open. The number
+    that matters is the live one: the students scanned in for the meal being
+    served, against the strength the kitchen prepared for.
+    """
+    if not (
+        has_capability(request.user, "VIEW_WASTE_COST")
+        or has_capability(request.user, "RECORD_ATTENDANCE")
+        or has_capability(request.user, "VIEW_ACCURACY")
+    ):
+        return JsonResponse({"detail": "Not permitted"}, status=403)
+
+    hall = selected_hall(request)
+    overview = strength.strength_overview(hall=hall)
+    services = strength.strength_by_service(hall=hall)
+
+    context = {
+        "today": overview["date"],
+        "hall": hall,
+        "halls": DiningHall.objects.filter(is_active=True).order_by("name"),
+        "overview": overview,
+        "services": services,
+        "figures": [
+            {
+                "label": "Total strength",
+                "value": f"{overview['total_strength']:,}",
+                "note": "Students the mess is registered for",
+            },
+            *(
+                [
+                    {
+                        "label": "In the mess now",
+                        "value": f"{overview['live_count']:,}",
+                        "note": f"Scanned in for {overview['live_label'].lower()}",
+                    },
+                ]
+                if overview["counter_open"]
+                else [
+                    {
+                        "label": "Turnout today",
+                        "value": f"{overview['today_pct']}%",
+                        "note": "Distinct students, against the strength",
+                    },
+                ]
+            ),
+            {
+                "label": "Scanned today",
+                "value": f"{overview['scanned_today']:,}",
+                "note": "Distinct students, across every meal",
+            },
+            {
+                "label": "Student accounts",
+                "value": f"{overview['student_accounts']:,}",
+                "note": "People with a student login",
+            },
+        ],
+    }
+    return render(request, "console/strength.html", context)
+
+
+@login_required
+@require_GET
+def strength_live(request):
+    """The live figures, as JSON, for the screen to refresh itself.
+
+    The counter moves while the administrator is reading the page, so the
+    numbers are asked for again on a timer rather than being frozen at the
+    moment the page was drawn.
+    """
+    if not (
+        has_capability(request.user, "VIEW_WASTE_COST")
+        or has_capability(request.user, "RECORD_ATTENDANCE")
+        or has_capability(request.user, "VIEW_ACCURACY")
+    ):
+        return JsonResponse({"detail": "Not permitted"}, status=403)
+
+    hall = selected_hall(request)
+    overview = strength.strength_overview(hall=hall)
+
+    return JsonResponse(
+        {
+            "total_strength": overview["total_strength"],
+            "student_accounts": overview["student_accounts"],
+            "scanned_today": overview["scanned_today"],
+            "counter_open": overview["counter_open"],
+            "live_count": overview["live_count"],
+            "live_meal": overview["live_meal"],
+            "live_label": overview["live_label"],
+            "live_time": overview["live_time"],
+            "live_pct": overview["live_pct"],
+            "today_pct": overview["today_pct"],
+            "headline_label": overview["headline_label"],
+            "headline_value": overview["headline_value"],
+            "headline_note": overview["headline_note"],
+            "meals": [
+                {
+                    "meal": row["meal"],
+                    "label": row["label"],
+                    "time": row["time"],
+                    "scanned": row["scanned"],
+                    "strength": row["strength"],
+                    "pct": row["pct"],
+                    "is_live": row["is_live"],
+                    "state": row["state"],
+                }
+                for row in overview["meals"]
+            ],
+            "halls": [
+                {
+                    "name": row["name"],
+                    "code": row["code"],
+                    "strength": row["strength"],
+                    "scanned": row["scanned"],
+                    "pct": row["pct"],
+                }
+                for row in overview["halls"]
+            ],
+            "updated_at": overview["updated_at"].isoformat(),
+        }
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from apps.actuals.models import DishActual, ServiceActual
 from apps.catalog.models import active_recipes_for, cost_map, recipe_items_for
+from apps.core.caching import bump_reports, report_cached
 from apps.core.constants import WasteCause
 from apps.core.utils import as_date, q2, q3
 from apps.waste.models import WasteRecord
@@ -61,7 +62,6 @@ def compute_waste_for_actual(service_actual: ServiceActual) -> list[WasteRecord]
     """
     service = service_actual.service
     records: list[WasteRecord] = []
-
     dish_actuals = list(service_actual.dish_actuals.select_related("dish"))
     if not dish_actuals:
         return records
@@ -135,6 +135,10 @@ def compute_waste_for_actual(service_actual: ServiceActual) -> list[WasteRecord]
         )
         records.append(record)
 
+    # The waste figures have moved, so anything cached from them is stale.
+    if records:
+        bump_reports()
+
     return records
 
 
@@ -151,6 +155,7 @@ def recompute_all_waste() -> int:
 # Reporting helpers
 # ---------------------------------------------------------------------------
 
+@report_cached("waste_totals")
 def waste_totals(start: dt.date, end: dt.date, hall=None) -> dict:
     """Total waste quantity and cost in a period."""
     queryset = WasteRecord.objects.filter(service_date__gte=start, service_date__lte=end)
@@ -166,6 +171,7 @@ def waste_totals(start: dt.date, end: dt.date, hall=None) -> dict:
     }
 
 
+@report_cached("waste_by_week")
 def waste_by_week(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     """Weekly waste cost trend - the chart the specification asks for."""
     from django.db.models.functions import TruncWeek
@@ -190,6 +196,7 @@ def waste_by_week(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     ]
 
 
+@report_cached("top_waste_dishes")
 def top_waste_dishes(start: dt.date, end: dt.date, hall=None, limit: int = 10) -> list[dict]:
     """The top ten dishes by wasted cost - the specification's headline report."""
     queryset = WasteRecord.objects.filter(service_date__gte=start, service_date__lte=end)
@@ -219,6 +226,7 @@ def top_waste_dishes(start: dt.date, end: dt.date, hall=None, limit: int = 10) -
     ]
 
 
+@report_cached("waste_by_meal")
 def waste_by_meal(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     queryset = WasteRecord.objects.filter(service_date__gte=start, service_date__lte=end)
     if hall is not None:
@@ -239,6 +247,7 @@ def waste_by_meal(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     ]
 
 
+@report_cached("waste_by_cause")
 def waste_by_cause(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     """Waste split by why it happened.
 
@@ -272,6 +281,7 @@ def waste_by_cause(start: dt.date, end: dt.date, hall=None) -> list[dict]:
     ]
 
 
+@report_cached("waste_by_hall")
 def waste_by_hall(start: dt.date, end: dt.date) -> list[dict]:
     queryset = WasteRecord.objects.filter(service_date__gte=start, service_date__lte=end)
     rows = (

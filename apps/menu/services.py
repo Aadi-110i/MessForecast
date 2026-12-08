@@ -18,13 +18,22 @@ from decimal import Decimal
 from django.db.models import Count, Q, Sum
 
 from apps.catalog.models import Dish
+from apps.core.caching import bump_reports, cached_report, hall_key
 from apps.core.console import week_start
 from apps.core.constants import MEAL_SERVICE_ORDER, MealType
 from apps.menu.models import Menu, MenuItem, MenuSchedule
 
 
 def menu_cycles() -> list[Menu]:
-    """Every active cycle, with its item counts annotated."""
+    """Every active cycle, with its item counts annotated.
+
+    The cycles change a few times a term, so the list is held for a short
+    while rather than read on every visit. A write to a cycle puts it back.
+    """
+    return cached_report("menu_cycles", _menu_cycles, "all")
+
+
+def _menu_cycles() -> list[Menu]:
     return list(
         Menu.objects.filter(is_active=True)
         .annotate(item_count=Count("items", distinct=True))
@@ -52,7 +61,23 @@ def schedule_board(
 
     Returns a structure the ``schedule_board`` component renders directly,
     so the template never has to do the grouping itself.
+
+    The board is read from the database every time it is drawn, because the
+    schedule is what the office changes most often. It is held for a short
+    while as well, and every write to a schedule puts it back.
     """
+    return cached_report(
+        "menu_schedule_board",
+        lambda: _schedule_board(start, hall, days),
+        str(start),
+        hall_key(hall),
+        str(days),
+    )
+
+
+def _schedule_board(
+    start: dt.date, hall=None, days: int = 7
+) -> dict:
     end = start + dt.timedelta(days=days - 1)
     rows = list(
         MenuSchedule.objects.filter(date__gte=start, date__lte=end)
@@ -128,6 +153,7 @@ def publish_schedule(schedule_id: int, published: bool) -> MenuSchedule:
     if published and row.published_at is None:
         row.published_at = dt.datetime.now(dt.timezone.utc)
     row.save(update_fields=["is_published", "published_at", "updated_at"])
+    bump_reports()
     return row
 
 
@@ -166,6 +192,15 @@ def cycle_summaries(menus: list[Menu]) -> list[dict]:
     """Batch-build cycle summaries for a list of menus (with items__dish prefetched)."""
     if not menus:
         return []
+    menu_ids = ",".join(str(menu.pk) for menu in menus)
+    return cached_report(
+        "menu_cycle_summaries",
+        lambda: _cycle_summaries(menus),
+        menu_ids,
+    )
+
+
+def _cycle_summaries(menus: list[Menu]) -> list[dict]:
     menu_ids = [m.pk for m in menus]
     sched_counts = {
         row["menu_id"]: (row["scheduled"], row["published"])
@@ -185,18 +220,24 @@ def cycle_summaries(menus: list[Menu]) -> list[dict]:
 
 def unassigned_dishes() -> list[Dish]:
     """Dishes that do not appear in any cycle, so they can be added."""
+    return cached_report("menu_unassigned_dishes", _unassigned_dishes, "all")
+
+
+def _unassigned_dishes() -> list[Dish]:
     used = MenuItem.objects.values_list("dish_id", flat=True)
     return list(Dish.objects.filter(is_active=True).exclude(pk__in=used).order_by("name"))
 
 
 def create_cycle(name: str, code: str, cycle_label: str = "", description: str = "") -> Menu:
     """Create an empty cycle."""
-    return Menu.objects.create(
+    menu = Menu.objects.create(
         name=name,
         code=code.upper(),
         cycle_label=cycle_label,
         description=description,
     )
+    bump_reports()
+    return menu
 
 
 def set_cycle_items(menu: Menu, meal: str, dish_ids: list[int]) -> int:
@@ -210,6 +251,7 @@ def set_cycle_items(menu: Menu, meal: str, dish_ids: list[int]) -> int:
     for sequence, dish_id in enumerate(dish_ids):
         MenuItem.objects.create(menu=menu, meal=meal, dish_id=dish_id, sequence=sequence)
         written += 1
+    bump_reports()
     return written
 
 
@@ -249,6 +291,7 @@ def assign_slot(hall, on_date: dt.date, meal: str, menu: Menu, published: bool =
     if not created and row.menu_id != menu.pk:
         row.menu = menu
         row.save(update_fields=["menu", "updated_at"])
+    bump_reports()
     return row
 
 

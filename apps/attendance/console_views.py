@@ -61,6 +61,10 @@ def attendance_console(request):
         .order_by("-count")
     )
 
+    # The number of records is wanted twice - in the totals and in the figure
+    # beside it. Counting the whole table is not cheap, so it is done once.
+    record_count = records.count()
+
     audits = list(
         AttendanceAudit.objects.filter(batch_started_at__date__gte=start)
         .order_by("-batch_started_at")[:25]
@@ -82,7 +86,7 @@ def attendance_console(request):
             "registered": registered,
             "services": totals["count"] or 0,
             "rate": round(attendance / registered * 100, 1) if registered else 0.0,
-            "records": records.count(),
+            "records": record_count,
             "offline": sum(r["offline"] for r in by_method),
             "unsynced": sum(r["unsynced"] for r in by_method),
         },
@@ -99,7 +103,7 @@ def attendance_console(request):
             },
             {
                 "label": "Scans captured",
-                "value": f"{records.count():,}",
+                "value": f"{record_count:,}",
                 "note": f"{sum(r['offline'] for r in by_method):,} taken offline and queued",
             },
             {
