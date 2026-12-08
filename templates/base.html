@@ -304,19 +304,9 @@
       </ul>
       {% endif %}
 
-      {% if user|can:"RECORD_ACTUALS" or user|can:"VIEW_PREPARATION_PLAN" or user|can:"RECORD_ATTENDANCE" %}
+      {% if user|can:"RECORD_ATTENDANCE" %}
       <p class="rail-heading">Operations</p>
       <ul class="rail-list">
-        {% if user|can:"RECORD_ACTUALS" or user|can:"VIEW_PREPARATION_PLAN" %}
-        <li>
-          <a class="rail-link" href="{% url 'kitchen-dashboard' %}" {% if request.resolver_match.url_name == 'kitchen-dashboard' %}aria-current="page"{% endif %}>
-            <svg class="rail-mark" aria-hidden="true"><use href="#i-kitchen"></use></svg>
-            <span class="rail-label">Kitchen</span>
-            <span class="rail-note">Record prepared and served</span>
-          </a>
-        </li>
-        {% endif %}
-        {% if user|can:"RECORD_ATTENDANCE" %}
         <li>
           <a class="rail-link" href="{% url 'scan-screen' %}" {% if request.resolver_match.url_name == 'scan-screen' %}aria-current="page"{% endif %}>
             <svg class="rail-mark" aria-hidden="true"><use href="#i-capture"></use></svg>
@@ -324,7 +314,6 @@
             <span class="rail-note">Scan student attendance</span>
           </a>
         </li>
-        {% endif %}
       </ul>
       {% endif %}
       {% endif %}
