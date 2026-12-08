@@ -210,7 +210,7 @@
           <div class="field">
             <label class="k-label" for="k-attendance">Turned up (scans)</label>
             <input class="k-input" type="number" inputmode="numeric" min="0" id="k-attendance"
-                   value="{{ service.attendance_count }}">
+                   value="{% if actual and actual.attendance_actual is not None %}{{ actual.attendance_actual }}{% else %}{{ service.attendance_count }}{% endif %}">
           </div>
           <div class="field">
             <label class="k-label" for="k-mode">How was it prepared?</label>
