@@ -24,6 +24,7 @@ from apps.actuals.models import DishActual, ServiceActual
 from apps.attendance.models import AttendanceRecord, MealService
 from apps.attendance.services import sync_attendance_batch
 from apps.catalog.models import CostRate, DiningHall, Dish, Ingredient, Recipe
+from apps.core.caching import bump_reports
 from apps.core.utils import csv_response
 from apps.events.models import CalendarEvent, ServiceLevelConfig
 from apps.forecasting.models import Forecast
@@ -405,17 +406,44 @@ class ServiceActualViewSet(_ScopedViewSet):
             queryset = queryset.filter(service__date__lte=end)
         return queryset
 
+    def create(self, request, *args, **kwargs):
+        """Record a service, replacing the actual it already had.
+
+        A service carries one actual, so the kitchen's second save for the
+        same service is a correction, not a duplicate. It is reported as an
+        update (200) rather than a creation (201).
+        """
+        existed = False
+        service_id = request.data.get("service")
+        if service_id is not None:
+            try:
+                existed = ServiceActual.objects.filter(service_id=int(service_id)).exists()
+            except (TypeError, ValueError):
+                existed = False
+        response = super().create(request, *args, **kwargs)
+        if existed:
+            response.status_code = status.HTTP_200_OK
+        return response
+
     def perform_create(self, serializer):
         actual = serializer.save(recorded_by=self.request.user)
         # Cost the waste immediately: the kitchen should not have to trigger it.
         compute_waste_for_actual(actual)
+        # The report figures just moved, so every cached figure is stale.
+        bump_reports()
         service_actual = ServiceActual.objects.get(pk=actual.pk)
         serializer.instance = service_actual
+
+    def perform_update(self, serializer):
+        actual = serializer.save(recorded_by=self.request.user)
+        compute_waste_for_actual(actual)
+        bump_reports()
 
     @action(detail=True, methods=["post"], url_path="recompute-waste")
     def recompute_waste(self, request, pk=None):
         actual = self.get_object()
         records = compute_waste_for_actual(actual)
+        bump_reports()
         return Response({"waste_records": len(records)})
 
 

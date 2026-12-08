@@ -34,6 +34,7 @@ from apps.actuals.models import DishActual, ServiceActual
 from apps.attendance.models import AttendanceRecord, MealService
 from apps.catalog.models import CostRate, DiningHall, Dish, Ingredient, Recipe, RecipeItem
 from apps.core import demo_data
+from apps.core.caching import bump_reports
 from apps.core.constants import MealType, PrepMode
 from apps.events.models import CalendarEvent, ServiceLevelConfig
 from apps.forecasting.engine import BaselineForecaster, Observation
@@ -668,6 +669,10 @@ class Command(BaseCommand):
     def _report(self, start, today, baseline_end, live_start):
         from apps.reporting.services import accuracy_summary, baseline_comparison, exact_mape
         from apps.waste.services import average_waste_cost_per_service, waste_totals
+
+        # The seed has rewritten every figure on every screen, so anything
+        # cached from the old data is put back before it is reported.
+        bump_reports()
 
         self.stdout.write("")
         self.stdout.write(self.style.MIGRATE_HEADING("Baseline measurement (the pre-deployment figure)"))

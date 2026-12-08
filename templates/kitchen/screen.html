@@ -48,7 +48,7 @@
         <div class="k-empty">
           <h3>No service selected</h3>
           <p>Open a service from the kitchen dashboard to record what was prepared and served.</p>
-          <a class="k-btn accent" href="{% url 'kitchen-dashboard' %}">Back to today</a>
+          <a class="k-btn ghost" href="{% url 'kitchen-dashboard' %}">Back to today</a>
         </div>
       </div>
     </div>
@@ -72,18 +72,21 @@
 
   <main class="k-main">
     {% if plan %}
-      <section class="k-stamps">
+      <!-- ===================== The plan ===================== -->
+      <!-- The number to cook is the figure the kitchen acts on, so it leads
+           and it is set large. The other two are context. -->
+      <section class="k-stamps" aria-label="The plan for this service">
+        <div class="k-stamp plan">
+          <span class="s-label">Cook this much</span>
+          <span class="s-value" id="stamp-cook">{{ plan.portions_to_prepare }}</span>
+          <span class="s-sub">portions, {{ plan.over_preparation_pct|floatformat:1 }}% over the forecast</span>
+        </div>
         <div class="k-stamp">
           <span class="s-label">Expected turnout</span>
           <span class="s-value" id="stamp-expected">{{ plan.attendance_target|floatformat:0 }}</span>
           <span class="s-sub">
             {% if plan.forecast %}range {{ plan.forecast.lower_bound|floatformat:0 }} to {{ plan.forecast.upper_bound|floatformat:0 }}{% else %}no range published{% endif %}
           </span>
-        </div>
-        <div class="k-stamp plan">
-          <span class="s-label">Cook this much</span>
-          <span class="s-value" id="stamp-cook">{{ plan.portions_to_prepare }}</span>
-          <span class="s-sub">+{{ plan.over_preparation_pct|floatformat:1 }}% over the forecast</span>
         </div>
         <div class="k-stamp">
           <span class="s-label">Cost of this service</span>
@@ -109,7 +112,7 @@
       <div class="k-card-head">
         <h2>What was prepared and served</h2>
         <span class="k-summary" id="prep-summary">
-          {% if plan %}prepared {{ plan.portions_to_prepare }}{% else %}no plan{% endif %}
+          {% if plan %}prepared {{ plan.portions_to_prepare }} portions{% else %}no plan{% endif %}
         </span>
       </div>
 
@@ -123,7 +126,7 @@
             {% for a in actual_lines %}
               <div class="k-row">
                 <div class="k-dish">
-                  {{ a.dish.name }}
+                  <span class="k-dish-name">{{ a.dish.name }}</span>
                   <span class="k-dish-sub">{{ a.prepared_portions }} prepared, {{ a.served_portions }} served</span>
                 </div>
               </div>
@@ -143,8 +146,14 @@
             {% for line in plan_lines %}
               <div class="k-row" data-dish="{{ line.dish_id }}" data-dish-name="{{ line.dish.name }}">
                 <div class="k-dish">
-                  {{ line.dish.name }}
-                  <span class="k-dish-sub">planned {{ line.portions }} portions</span>
+                  <span class="k-dish-art" data-slot>
+                    <img src="{% static 'img/dishes/'|add:line.art_slug|add:'.svg' %}" alt="" loading="lazy" onerror="this.remove()">
+                    <b>{{ line.dish.name|first|upper }}</b>
+                  </span>
+                  <span>
+                    <span class="k-dish-name">{{ line.dish.name }}</span>
+                    <span class="k-dish-sub">planned {{ line.portions }} portions</span>
+                  </span>
                 </div>
                 <div class="k-stepper">
                   <button type="button" data-step="-5" aria-label="Five fewer portions of {{ line.dish.name }}">−</button>
@@ -158,7 +167,16 @@
           {% else %}
             {% for a in actual_lines %}
               <div class="k-row" data-dish="{{ a.dish_id }}" data-dish-name="{{ a.dish.name }}">
-                <div class="k-dish">{{ a.dish.name }}</div>
+                <div class="k-dish">
+                  <span class="k-dish-art" data-slot>
+                    <img src="{% static 'img/dishes/'|add:a.art_slug|add:'.svg' %}" alt="" loading="lazy" onerror="this.remove()">
+                    <b>{{ a.dish.name|first|upper }}</b>
+                  </span>
+                  <span>
+                    <span class="k-dish-name">{{ a.dish.name }}</span>
+                    <span class="k-dish-sub">{{ a.prepared_portions }} prepared, {{ a.served_portions }} served</span>
+                  </span>
+                </div>
                 <div class="k-stepper">
                   <button type="button" data-step="-5" aria-label="Five fewer portions of {{ a.dish.name }}">−</button>
                   <input type="number" inputmode="numeric" min="0" value="{{ a.prepared_portions }}" aria-label="Portions prepared of {{ a.dish.name }}">
@@ -206,10 +224,10 @@
             </select>
           </div>
         </div>
-        <p class="k-prose after-table">
-          <strong>How much was left over</strong>
+        <p class="k-leftover">
+          <span class="k-label">How much was left over</span>
           <span class="k-summary" id="k-leftover">0</span>
-          portions
+          <span class="k-label">portions</span>
           <span id="k-leftover-flag"></span>
         </p>
         {% else %}
@@ -240,6 +258,8 @@
     </section>
 
     <!-- ===================== Why the number ===================== -->
+    <!-- The work comes before the explanation. The reason for the number
+         sits below the form, where it can be read once the work is done. -->
     {% if plan and plan.forecast and plan.forecast.explanation %}
       <div class="k-brief">
         <div class="k-brief-inner">
@@ -250,7 +270,7 @@
     {% endif %}
 
     {% if indent %}
-      <section class="k-card">
+      <section class="k-card k-indent">
         <div class="k-card-head"><h2>Indent for this service</h2></div>
         <div class="k-card-body">
           <div class="table-wrap">
@@ -271,7 +291,7 @@
             </table>
           </div>
           <p class="after-table">
-            <a class="btn btn-ghost" href="{% url 'export-indent' plan.id %}">Download indent</a>
+            <a class="k-btn ghost k-btn--inline" href="{% url 'export-indent' plan.id %}">Download indent</a>
           </p>
         </div>
       </section>

@@ -143,7 +143,7 @@
     <section class="panel">
   <div class="panelhead">
     <h2>People</h2>
-    <span class="hint">{{ people|length }}</span>
+    <span class="hint">{{ people_total }}</span>
   </div>
 <div class="table-wrap c-scroll">
   <table class="ledger">
@@ -157,7 +157,7 @@
       </tr>
     </thead>
     <tbody>
-      {% for p in people|slice:":60" %}
+      {% for p in people %}
         <tr>
           <td class="metric">{{ p.get_full_name|default:p.username }}</td>
           <td>{{ p.username }}</td>
@@ -175,11 +175,20 @@
     </tbody>
   </table>
 </div>
-{% if people|length > 60 %}
-  <div class="panelbody">
-    <p class="hint">{{ people|length }} accounts in total. The first 60 are shown.</p>
+<div class="panelbody">
+  <p class="hint">
+    {% if people_total > people|length %}
+      {{ people_total }} accounts in total. The first {{ people|length }} are shown.
+    {% else %}
+      {{ people_total }} accounts in total.
+    {% endif %}
+  </p>
+  {% if user|can:"MANAGE_USERS" %}
+  <div class="c-actions is-top">
+    <a class="btn btn-ghost" href="{% url 'console-people' %}">Manage people</a>
   </div>
-{% endif %}
+  {% endif %}
+</div>
 </section>
 
   </div>

@@ -422,13 +422,45 @@ def kitchen_dashboard(request):
     turnout = sum(r["turnout"] for r in rows)
     leftover = sum(r["leftover"] for r in rows if r["leftover"] is not None)
 
+    # The day as an ordered run of stops: breakfast, then lunch, then dinner.
+    # A template cannot sort by the house meal order, so the grouping is done
+    # here and the template walks it in the order the kitchen works it.
+    stops = []
+    next_marked = False
+    for meal in ("BREAKFAST", "LUNCH", "DINNER"):
+        meal_rows = [r for r in rows if r["service"].meal == meal]
+        if not meal_rows:
+            continue
+        spec = MEAL_TIMES.get(meal, {})
+        open_rows = []
+        for row in meal_rows:
+            # The one live service: the first open service of the day. It is
+            # the next thing the kitchen has to do, so it is the only line on
+            # the board set as the single decision.
+            row["is_next"] = not next_marked and row["state"] != "done"
+            if row["is_next"]:
+                next_marked = True
+            open_rows.append(row)
+        stops.append(
+            {
+                "meal": meal,
+                "label": spec.get("label", meal.title()),
+                "time": spec.get("time", ""),
+                "open": [r for r in open_rows if r["state"] != "done"],
+                "done": [r for r in open_rows if r["state"] == "done"],
+                "total": len(meal_rows),
+            }
+        )
+
     context = {
         "today": today,
         "rows": rows,
+        "stops": stops,
         "halls": DiningHall.objects.filter(is_active=True),
         "totals": {
             "services": len(rows),
             "outstanding": outstanding,
+            "done": len(rows) - outstanding,
             "to_prepare": to_prepare,
             "turnout": turnout,
             "leftover": leftover,
@@ -458,13 +490,29 @@ def kitchen_actuals(request, service_id: int):
     plan = getattr(service, "preparation_plan", None)
     actual = getattr(service, "actual", None)
 
+    # Each line carries the name of its dish's picture, so the kitchen sees
+    # the food rather than a list of words. A dish whose picture has not been
+    # drawn still resolves to a name, and the template falls back to a
+    # wordmark.
+    plan_lines = []
+    if plan is not None:
+        for line in plan.lines.select_related("dish").order_by("-portions"):
+            line.art_slug = core_utils.dish_art_slug(line.dish)
+            plan_lines.append(line)
+
+    actual_lines = []
+    if actual is not None:
+        for line in actual.dish_actuals.select_related("dish").order_by("dish__name"):
+            line.art_slug = core_utils.dish_art_slug(line.dish)
+            actual_lines.append(line)
+
     context = {
         "today": today,
         "service": service,
         "plan": plan,
         "actual": actual,
-        "plan_lines": plan.lines.select_related("dish").order_by("-portions") if plan else [],
-        "actual_lines": actual.dish_actuals.select_related("dish").order_by("dish__name") if actual else [],
+        "plan_lines": plan_lines,
+        "actual_lines": actual_lines,
         "indent": getattr(plan, "indent", None) if plan else None,
     }
     return render(request, "kitchen/screen.html", context)

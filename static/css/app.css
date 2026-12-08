@@ -15,7 +15,10 @@
 @import url("./fonts.css");
 @import url("./tokens.css");
 @import url("./base.css");
-@import url("./components.css");
+/* The component library is NOT imported here. It is the console's own
+   vocabulary, and the surfaces that do not use it - the sign-in pass and
+   the kitchen tablet - would carry its twenty-three kilobytes for nothing.
+   The console shell loads it directly. */
 
 /* =========================================================================
    MessForecast — application shell
@@ -431,6 +434,16 @@
 }
 .ledger tbody tr:last-child td { border-bottom: 0; }
 .ledger tbody tr:hover td { background: var(--color-wash); }
+/* The row for the meal being served right now. It is the one line the
+   administrator is looking for, so it is marked in the accent rather than
+   only by a pill beside it. */
+.ledger tbody tr.is-live td {
+  background: var(--color-accent-wash);
+  color: var(--color-ink);
+}
+.ledger tbody tr.is-live td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
 .ledger tfoot th, .ledger tfoot td {
   padding: var(--space-sm) var(--space-md);
   border-top: 1px solid var(--color-rule);

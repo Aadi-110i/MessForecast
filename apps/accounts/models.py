@@ -38,6 +38,21 @@ class User(AbstractUser):
         blank=True,
         related_name="staff",
     )
+    #: The year of study. A mess bills and forecasts by year, and the office
+    #: needs it when it adds a student by hand.
+    academic_year = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="The year of study, for a student. 1 to 5.",
+    )
+    #: Which mess fee the student is on. The category decides what they are
+    #: charged and whether they are counted in the strength.
+    fee_category = models.CharField(
+        max_length=32,
+        blank=True,
+        default="",
+        help_text="The mess fee category, for a student.",
+    )
 
     class Meta:
         ordering = ["username"]

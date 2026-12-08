@@ -194,7 +194,10 @@
 
         actuals.forEach(function (item) {
           work.push(
-            fetch('/api/actuals', {
+            // The trailing slash matters: without it Django answers 301 and
+            // the browser turns the POST into a GET, so the queued actuals
+            // would arrive as a read and never be recorded.
+            fetch('/api/actuals/', {
               method: 'POST',
               credentials: 'same-origin',
               headers: {

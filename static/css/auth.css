@@ -101,12 +101,18 @@ html {
   }
 }
 
-/* The canteen, behind everything. */
+/* The canteen, behind everything. The WebP is what a modern browser takes;
+   the JPEG is the fallback for one that does not. The photograph used to be
+   755 KB, which made the first screen anyone saw the heaviest screen in the
+   product. */
 .auth-photo {
   position: absolute;
   inset: -2%;
   z-index: 0;
-  background-image: url("../img/kitchen-hero.jpg");
+  background-image: image-set(
+    url("../img/kitchen-hero.webp") type("image/webp"),
+    url("../img/kitchen-hero.jpg") type("image/jpeg")
+  );
   background-size: cover;
   background-position: 50% 20%;
   background-repeat: no-repeat;
@@ -561,7 +567,7 @@ html {
 .auth-field > svg {
   position: absolute;
   left: 3.4cqw;
-  top: 50%;
+  top: calc(var(--a-field-h) / 2);
   transform: translateY(-50%);
   width: max(19px, 4cqw);
   height: max(19px, 4cqw);
@@ -646,7 +652,7 @@ html {
 .auth-eye {
   position: absolute;
   right: 0.9cqw;
-  top: 50%;
+  top: calc(var(--a-field-h) / 2);
   transform: translateY(-50%);
   width: max(40px, 8cqw);
   height: max(40px, 8cqw);

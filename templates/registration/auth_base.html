@@ -7,6 +7,16 @@
   <meta name="description" content="Sign in to MessForecast, the platform that forecasts attendance for every mess service, turns it into preparation quantities, and measures the food that was wasted.">
   <meta name="theme-color" content="#17130F">
   <link rel="icon" href="{% static 'pwa/icon.svg' %}" type="image/svg+xml">
+  {% comment %}
+    The photograph behind the form is the largest thing on the screen, so it
+    is asked for straight away rather than after the stylesheet has been read
+    and parsed. It is the first paint of the sign-in screen.
+
+    Only the WebP is preloaded: the `type` attribute tells a browser that
+    cannot read WebP to skip it, and that browser takes the JPEG from the
+    stylesheet instead. Preloading both would download both.
+  {% endcomment %}
+  <link rel="preload" as="image" type="image/webp" href="{% static 'img/kitchen-hero.webp' %}" fetchpriority="high">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'css/auth.css' %}">
 </head>

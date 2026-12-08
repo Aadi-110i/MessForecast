@@ -63,7 +63,7 @@
     var leftover = prepared - served;
 
     if (summaryEl) {
-      summaryEl.textContent = 'prepared ' + prepared + ' · served ' + served;
+      summaryEl.textContent = 'prepared ' + prepared + ', served ' + served;
     }
     if (leftoverEl) {
       leftoverEl.textContent = leftover > 0 ? leftover : 0;
@@ -147,7 +147,11 @@
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving…';
 
-    MF.postJSON('/api/actuals', payload)
+    // The trailing slash is not optional. Without it Django answers 301 and
+    // the browser rewrites the POST into a GET, which asks for the read
+    // capability instead of the write one and comes back "Your role does not
+    // allow this action" - or, for a manager, quietly saves nothing at all.
+    MF.postJSON('/api/actuals/', payload)
       .then(function () {
         MF.toast('Actuals saved. Waste has been costed.', 'good');
         saveBtn.disabled = false;

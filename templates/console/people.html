@@ -1,0 +1,193 @@
+{% extends "console/base_console.html" %}
+{% load static filter_extras %}
+
+{% block title %}People · {{ app_name }}{% endblock %}
+
+{% block console_content %}
+{% include "components/page_head.html" with title="People" eyebrow="Administration" lede="Every account on the platform. Add a student or a mess worker, take one away again, or switch one off without losing what they did." %}
+
+{% if notice %}
+  <div class="c-banner is-match" role="status">
+    <p>{{ notice }}</p>
+  </div>
+{% endif %}
+{% if form_error %}
+  <div class="c-banner is-error" role="alert">
+    <p>{{ form_error }}</p>
+  </div>
+{% endif %}
+{% if temp_password %}
+  {% comment %}
+    A password made for an account added without one. It is shown here, once.
+    Give it to the person now: it is not stored in a readable form, so it
+    cannot be shown again.
+  {% endcomment %}
+  <div class="c-banner is-match" role="status">
+    <p>
+      <strong>{{ temp_password.username }}</strong> can sign in with the
+      temporary password
+      <code>{{ temp_password.password }}</code>.
+      Give it to them now. It is shown once and cannot be shown again.
+    </p>
+  </div>
+{% endif %}
+
+<!-- ===================== The figures ===================== -->
+{% include "components/figures.html" with figures=figures %}
+
+<div class="c-split">
+  <div class="c-stack">
+
+    <!-- ===================== The filter ===================== -->
+    <section class="panel">
+      <div class="panelhead">
+        <h2>Find someone</h2>
+        <span class="hint">{{ total }} match{{ total|pluralize:"es" }}</span>
+      </div>
+      <div class="panelbody">
+        <form class="c-form c-form-grid" method="get" action="{% url 'console-people' %}">
+          <div class="c-field">
+            <label for="people-q">Name, username or identifier</label>
+            <input id="people-q" type="text" name="q" value="{{ query }}"
+                   placeholder="Search the register" autocomplete="off">
+          </div>
+          <div class="c-field">
+            <label for="people-role">Role</label>
+            <select id="people-role" name="role">
+              <option value="">Every role</option>
+              <option value="managed"{% if role == 'managed' %} selected{% endif %}>Students and mess workers</option>
+              {% for value, label in role_choices %}
+                <option value="{{ value }}"{% if role == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="c-actions">
+            <button class="btn" type="submit">Search</button>
+            {% if query or role %}
+              <a class="btn btn-ghost" href="{% url 'console-people' %}">Clear</a>
+            {% endif %}
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===================== The register ===================== -->
+    <section class="panel">
+      <div class="panelhead">
+        <h2>The register</h2>
+        <span class="hint">
+          {% if pages > 1 %}Page {{ page }} of {{ pages }}{% else %}{{ rows|length }} shown{% endif %}
+        </span>
+      </div>
+      {% if rows %}
+        <div class="table-wrap c-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Hall</th>
+                <th>Identifier</th>
+                <th>Year</th>
+                <th>Fee</th>
+                <th>State</th>
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in rows %}
+                <tr>
+                  <td class="metric">{{ p.get_full_name|default:p.username }}</td>
+                  <td>{{ p.username }}</td>
+                  <td>{{ p.get_role_display }}</td>
+                  <td>{{ p.hall.code|default:"—" }}</td>
+                  <td>{{ p.student_identifier|default:"—" }}</td>
+                  <td>{{ p.academic_year|default:"—" }}</td>
+                  <td>{{ p.fee_category|default:"—" }}</td>
+                  <td>
+                    {% if p.is_active %}
+                      <span class="state is-match">Active</span>
+                    {% else %}
+                      <span class="state">Disabled</span>
+                    {% endif %}
+                  </td>
+                  <td class="num nowrap">
+                    <form method="post" action="{% url 'console-people-toggle' p.id %}" style="display:inline;">
+                      {% csrf_token %}
+                      <button class="btn btn-quiet" type="submit">
+                        {% if p.is_active %}Disable{% else %}Enable{% endif %}
+                      </button>
+                    </form>
+                    <form method="post" action="{% url 'console-people-delete' p.id %}" style="display:inline;">
+                      {% csrf_token %}
+                      <button class="btn btn-quiet" type="submit"
+                              onclick="return confirm('Delete {{ p.username|escapejs }}? Their attendance history is kept, but the account is gone.')">
+                        Delete
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if pages > 1 %}
+          <div class="panelbody">
+            <nav class="c-pager" aria-label="Pages of the register">
+              {% if page > 1 %}
+                <a class="btn btn-ghost" href="?q={{ query|urlencode }}&amp;role={{ role|urlencode }}&amp;page={{ page|add:'-1' }}">Previous</a>
+              {% endif %}
+              <span class="hint">Page {{ page }} of {{ pages }}</span>
+              {% if page < pages %}
+                <a class="btn btn-ghost" href="?q={{ query|urlencode }}&amp;role={{ role|urlencode }}&amp;page={{ page|add:'1' }}">Next</a>
+              {% endif %}
+            </nav>
+          </div>
+        {% endif %}
+      {% else %}
+        <div class="panelbody">
+          {% if query or role %}
+            {% include "components/state.html" with kind="empty" title="Nobody matches that" body="Try a shorter search, or clear the filters to see the whole register." %}
+          {% else %}
+            {% include "components/state.html" with kind="empty" title="No accounts yet" body="Add the first student or mess worker on the right." %}
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+  </div>
+
+  <!-- ===================== Add one ===================== -->
+  <aside class="c-context">
+    <section class="panel">
+      <div class="panelhead"><h2>Add someone</h2></div>
+      <div class="panelbody">
+        <form class="c-form" method="post" action="{% url 'console-people-create' %}">
+          {% csrf_token %}
+          {% include "components/field.html" with label="They are a" name="role" type="select" options=creatable_roles option_value=0 option_label=1 required=True help="Only students and mess workers can be added here." %}
+          {% include "components/field.html" with label="Username" name="username" required=True autocomplete="off" help="The name they sign in with." %}
+          {% include "components/field.html" with label="First name" name="first_name" autocomplete="off" %}
+          {% include "components/field.html" with label="Last name" name="last_name" autocomplete="off" %}
+          {% include "components/field.html" with label="Email address" name="email" type="email" help="Used to send a forgotten password back. Optional." %}
+          {% include "components/field.html" with label="Student identifier" name="student_identifier" help="The credential on the student card or tag. Only for students." %}
+          {% include "components/field.html" with label="Year of study" name="academic_year" type="number" min=1 max=5 help="For a student. One to five." %}
+          {% include "components/field.html" with label="Mess fee category" name="fee_category" help="For a student. Which mess they are billed on." %}
+          {% include "components/field.html" with label="Hall" name="hall" type="select" options=halls option_value="id" option_label="name" placeholder="No hall" help="Which mess they work at. A worker without a hall covers every hall." %}
+          {% include "components/field.html" with label="Password" name="password" type="password" help="Leave it empty and one is made for you. It is shown once, on the next screen." %}
+          <div class="c-actions">
+            <button class="btn" type="submit">Add them</button>
+          </div>
+        </form>
+      </div>
+      <div class="panelbody">
+        <p class="hint">
+          An account added here does not need a registration code. The role is
+          the one you choose here, and it cannot be raised above student or
+          mess worker from this screen.
+        </p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}

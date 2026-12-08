@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid as uuid_lib
 from decimal import Decimal
+from pathlib import Path
 
-from django.test import TestCase
-from django.urls import reverse
+from django.conf import settings
+from django.test import SimpleTestCase, TestCase
+from django.urls import Resolver404, resolve, reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
+from apps.actuals.models import ServiceActual
 from apps.attendance.models import AttendanceRecord
 from apps.forecasting.models import Forecast
 
@@ -238,3 +242,130 @@ class MasterDataTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/csv", response["Content-Type"])
         self.assertIn("Ingredient", response.content.decode())
+
+
+class KitchenActualsWriteTests(APITestCase):
+    """The kitchen's own screen has to be able to record what was cooked.
+
+    The kitchen is the one role that holds RECORD_ACTUALS without holding
+    VIEW_WASTE_COST, so this is where a read/write mix-up shows up first.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.curry = make_dish("CC", "Chicken Curry")
+        self.dal = make_dish("DT", "Dal Tadka")
+
+    def payload(self, **overrides):
+        body = {
+            "service": self.service.pk,
+            "prepared_portions_total": 690,
+            "served_portions_total": 650,
+            "leftover_portions_total": 40,
+            "prep_mode": "FORECAST_GUIDED",
+            "attendance_actual": 650,
+            "dish_actuals": [
+                {"dish": self.curry.pk, "prepared_portions": 300, "served_portions": 280},
+                {"dish": self.dal.pk, "prepared_portions": 250, "served_portions": 240},
+            ],
+        }
+        body.update(overrides)
+        return body
+
+    def test_a_kitchen_staff_member_can_record_actuals(self):
+        self.client.force_authenticate(self.kitchen)
+        response = self.client.post("/api/actuals/", self.payload(), format="json")
+        self.assertEqual(response.status_code, 201)
+
+        actual = ServiceActual.objects.get(service=self.service)
+        self.assertEqual(actual.prepared_portions_total, 690)
+        self.assertEqual(actual.served_portions_total, 650)
+        self.assertEqual(actual.recorded_by, self.kitchen)
+
+    def test_the_per_dish_breakdown_is_stored(self):
+        # Waste costing reads these rows. A save that dropped them would
+        # record a service with no waste at all.
+        self.client.force_authenticate(self.kitchen)
+        response = self.client.post("/api/actuals/", self.payload(), format="json")
+        self.assertEqual(response.status_code, 201)
+
+        actual = ServiceActual.objects.get(service=self.service)
+        self.assertEqual(actual.dish_actuals.count(), 2)
+
+        curry = actual.dish_actuals.get(dish=self.curry)
+        self.assertEqual(curry.prepared_portions, 300)
+        self.assertEqual(curry.served_portions, 280)
+        self.assertEqual(curry.leftover_portions, 20)
+
+    def test_saving_again_for_the_same_service_replaces_the_record(self):
+        # The kitchen corrects a number by saving again. That second save
+        # has to land rather than bounce off the one-actual-per-service rule.
+        self.client.force_authenticate(self.kitchen)
+        self.client.post("/api/actuals/", self.payload(), format="json")
+
+        response = self.client.post(
+            "/api/actuals/",
+            self.payload(
+                prepared_portions_total=700,
+                dish_actuals=[
+                    {"dish": self.curry.pk, "prepared_portions": 310, "served_portions": 280},
+                    {"dish": self.dal.pk, "prepared_portions": 250, "served_portions": 240},
+                ],
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(ServiceActual.objects.filter(service=self.service).count(), 1)
+        actual = ServiceActual.objects.get(service=self.service)
+        self.assertEqual(actual.prepared_portions_total, 700)
+        # The dish rows are updated, not duplicated.
+        self.assertEqual(actual.dish_actuals.count(), 2)
+        self.assertEqual(
+            actual.dish_actuals.get(dish=self.curry).prepared_portions, 310
+        )
+
+    def test_a_finance_officer_cannot_record_actuals(self):
+        self.client.force_authenticate(self.finance)
+        response = self.client.post("/api/actuals/", self.payload(), format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(ServiceActual.objects.exists())
+
+
+class StaticApiUrlTests(SimpleTestCase):
+    """Every API URL the browser calls has to resolve as it is written.
+
+    A URL without its trailing slash is answered with a redirect, and the
+    browser turns a redirected POST into a GET - which asks for the read
+    capability instead of the write one. That is how the kitchen's save
+    ended up refused with "Your role does not allow this action".
+    """
+
+    REQUEST_URL = re.compile(r"""(?:fetch|postJSON)\(\s*['"]([^'"]+)['"]""")
+
+    def api_urls(self):
+        static_root = Path(settings.BASE_DIR) / "static"
+        for path in sorted(static_root.rglob("*.js")):
+            if path.name.endswith(".min.js"):
+                continue
+            for url in self.REQUEST_URL.findall(path.read_text(encoding="utf-8")):
+                if url.startswith("/api/"):
+                    yield path, url
+
+    def test_every_api_url_in_the_static_files_resolves(self):
+        found = list(self.api_urls())
+        self.assertTrue(found, "no API URLs found in the static files")
+
+        for path, url in found:
+            with self.subTest(file=path.name, url=url):
+                # Drop any query string - the path is what has to resolve.
+                route = url.split("?", 1)[0]
+                try:
+                    resolve(route)
+                except Resolver404:
+                    self.fail(
+                        f"{path.name} calls {url!r}, which does not resolve. "
+                        "Add the trailing slash: a URL without one is "
+                        "redirected, and the browser turns the redirected "
+                        "POST into a GET."
+                    )

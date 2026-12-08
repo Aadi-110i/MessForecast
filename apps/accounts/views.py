@@ -9,6 +9,7 @@ knows who vouched for an account before it was created.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
 from django.conf import settings
 from django.contrib.auth import login, password_validation, update_session_auth_hash
@@ -16,6 +17,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from django.core.validators import validate_email
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
@@ -26,6 +28,9 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.accounts.models import User, PasswordResetToken
 from apps.accounts.permissions import has_capability
 from apps.accounts.registration import RegistrationCode
+from apps.accounts.security import revoke_refresh_tokens
+
+logger = logging.getLogger(__name__)
 
 
 @login_required
@@ -42,7 +47,7 @@ def registration_console(request):
 
     from apps.catalog.models import DiningHall
 
-    codes = RegistrationCode.objects.select_related("hall", "redeemed_by").order_by(
+    codes = RegistrationCode.objects.select_related("hall", "redeemed_by", "issued_by").order_by(
         "-created_at"
     )[:100]
 
@@ -89,6 +94,7 @@ def registration_code_issue(request):
     hall_id = request.POST.get("hall") or None
     full_name = (request.POST.get("full_name") or "").strip()
     student_identifier = (request.POST.get("student_identifier") or "").strip()
+    email = (request.POST.get("email") or "").strip()
     notes = (request.POST.get("notes") or "").strip()
 
     try:
@@ -97,7 +103,9 @@ def registration_code_issue(request):
             hall_id=hall_id,
             full_name=full_name,
             student_identifier=student_identifier,
+            email=email,
             notes=notes,
+            issued_by=request.user,
         )
     except ValueError:
         return JsonResponse({"detail": "That role cannot be granted"}, status=400)
@@ -145,6 +153,7 @@ def register_submit(request):
     username = (request.POST.get("username") or "").strip()
     password = request.POST.get("password") or ""
     confirm = request.POST.get("password_confirm") or ""
+    email = (request.POST.get("email") or "").strip()
 
     if not code_text:
         return JsonResponse({"detail": "Enter the code from the mess office", "field": "code"}, status=400)
@@ -169,6 +178,24 @@ def register_submit(request):
             return JsonResponse({"detail": "That code was revoked", "field": "code"}, status=400)
         return JsonResponse({"detail": "That code has expired", "field": "code"}, status=400)
 
+    # The address on the account is what a reset link is sent to, so it is
+    # kept to one account: two accounts on one address would mean a reset
+    # link reaching the wrong person.
+    account_email = email or (code.email or "")
+    if account_email:
+        account_email = account_email.strip()
+        try:
+            validate_email(account_email)
+        except ValidationError:
+            return JsonResponse(
+                {"detail": "That email address does not look right", "field": "email"},
+                status=400,
+            )
+        if User.objects.filter(email__iexact=account_email).exists():
+            return JsonResponse(
+                {"detail": "That email is already in use", "field": "email"}, status=400
+            )
+
     name_parts = (code.full_name or "").strip().split(None, 1)
     first_name = name_parts[0] if name_parts else ""
     last_name = name_parts[1] if len(name_parts) > 1 else ""
@@ -176,6 +203,7 @@ def register_submit(request):
     user = User.objects.create_user(
         username=username,
         password=password,
+        email=account_email,
         first_name=first_name,
         last_name=last_name,
         role=code.role,
@@ -199,14 +227,122 @@ def profile_page(request):
 # Password reset
 # ---------------------------------------------------------------------------
 
-def _rate_limited(ident: str, limit: int = 5, window: int = 3600) -> bool:
-    """Allow ``limit`` reset requests per ``window`` seconds per identifier."""
-    key = f"pwreset:{ident}"
-    count = cache.get(key, 0)
-    if count >= limit:
+#: The three outcomes of the reset flow. Each one is rendered on its own, so
+#: the screen never says one thing while showing another.
+RESET_SENT = "sent"
+RESET_CHANGED = "changed"
+RESET_INVALID = "invalid"
+
+
+def _rate_limit_hit(key: str, limit: int, window: int) -> bool:
+    """Count one use of ``key`` and say whether it has gone over ``limit``.
+
+    The count is kept in the cache and incremented atomically, so two
+    requests arriving together cannot both read the same number and slip
+    past the limit. The window is set when the counter is created, which
+    makes it a fixed window measured from the first attempt.
+    """
+    if limit <= 0:
         return True
-    cache.set(key, count + 1, window)
-    return False
+    try:
+        # ``add`` only writes when the counter is not there yet, and the
+        # increment is what counts the attempt, so the first use of the key
+        # counts as one and not as two.
+        cache.add(key, 0, window)
+        count = cache.incr(key)
+    except ValueError:
+        # The counter expired between the add and the increment.
+        cache.set(key, 1, window)
+        count = 1
+    return count > limit
+
+
+def _find_account(identifier: str):
+    """The account behind an email address or a username, if there is one.
+
+    The email is looked for first and the username second, because a
+    username is allowed to contain an ``@`` and so the two cannot be told
+    apart by looking at the text.
+    """
+    if "@" in identifier:
+        user = User.objects.filter(email__iexact=identifier).order_by("id").first()
+        if user is not None:
+            return user
+    return User.objects.filter(username__iexact=identifier).order_by("id").first()
+
+
+def _send_reset_link(request, user) -> bool:
+    """Mail a fresh reset link to ``user``.
+
+    Returns True when the mail went out. It never raises: a broken mail
+    server must not turn the request into a server error, and the person
+    asking for a reset must not be able to tell that the mail failed.
+    """
+    email = (user.email or "").strip()
+    if not email:
+        logger.warning(
+            "A password reset was asked for on %s, which has no email address on file.",
+            user.username,
+        )
+        return False
+
+    # The limit on how much mail one address may ask for. Going over it is
+    # not reported: the page still says the same thing it says for
+    # everybody, because saying otherwise would tell a stranger that the
+    # address is registered here.
+    if _rate_limit_hit(
+        f"pwreset:send:{email.lower()}",
+        settings.PASSWORD_RESET_EMAIL_LIMIT,
+        settings.PASSWORD_RESET_RATE_WINDOW,
+    ):
+        logger.warning("No reset mail was sent to %s: too many requests.", email)
+        return False
+
+    # The newest token is made first; the older ones are spent only once the
+    # mail is away, so a failed mail does not take away a link that was
+    # already working.
+    reset = PasswordResetToken.create_for_user(user)
+
+    link = request.build_absolute_uri(
+        reverse("password-reset-confirm", args=[reset.token])
+    )
+    context = {
+        "user": user,
+        "link": link,
+        "timeout_minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
+    }
+    subject = render_to_string(
+        "accounts/email/password_reset_subject.txt", context
+    ).strip()
+    body = render_to_string("accounts/email/password_reset_body.txt", context)
+    html_body = render_to_string("accounts/email/password_reset_body.html", context)
+
+    try:
+        sent = send_mail(
+            subject,
+            body,
+            settings.PASSWORD_RESET_FROM_EMAIL or settings.DEFAULT_FROM_EMAIL,
+            [email],
+            html_message=html_body,
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception("The reset mail to %s could not be sent.", email)
+        # A token nobody was given is not a live token.
+        reset.delete()
+        return False
+
+    if not sent:
+        logger.error("The reset mail to %s was accepted but not sent.", email)
+        reset.delete()
+        return False
+
+    # Only the newest link works; the older unredeemed tokens are spent.
+    PasswordResetToken.objects.filter(user=user, used_at__isnull=True).exclude(
+        pk=reset.pk
+    ).delete()
+
+    return True
 
 
 @require_GET
@@ -219,65 +355,47 @@ def password_reset_forgot(request):
 
 @require_POST
 def password_reset_request(request):
-    """Accept an email and, if an account matches, send a reset link.
+    """Accept an email address or a username and, if it matches an account,
+    send a reset link.
 
-    Whether the email is registered is never confirmed or denied.
+    Whether the address is registered is never confirmed or denied. Every
+    outcome that is not a mistake on the reader's part ends on the same
+    "check your email" page.
     """
-    email = (request.POST.get("email") or "").strip().lower()
+    identifier = (request.POST.get("email") or "").strip()
 
-    email_limited = _rate_limited(f"email:{email}", limit=3, window=3600) if email else True
-    ip_limited = _rate_limited(
-        f"ip:{request.META.get('REMOTE_ADDR', 'unknown')}", limit=10, window=3600
-    )
-    if email_limited or ip_limited:
+    if not identifier:
         return render(
             request,
             "accounts/password_reset_forgot.html",
-            {"email": email, "notice": "Too many requests. Try again later."},
+            {"error": "Enter the email address on your account.", "email": ""},
         )
 
-    user = User.objects.filter(email__iexact=email).first()
+    ip = request.META.get("REMOTE_ADDR", "unknown")
+    if _rate_limit_hit(
+        f"pwreset:ip:{ip}",
+        settings.PASSWORD_RESET_IP_LIMIT,
+        settings.PASSWORD_RESET_RATE_WINDOW,
+    ):
+        return render(
+            request,
+            "accounts/password_reset_forgot.html",
+            {
+                "notice": "Too many requests. Try again later.",
+                "email": identifier,
+            },
+        )
+
+    user = _find_account(identifier)
     if user is not None:
-        # Only the newest link works; older unredeemed tokens are spent.
-        PasswordResetToken.objects.filter(user=user, used_at__isnull=True).delete()
-        reset = PasswordResetToken.create_for_user(user)
-
-        link = request.build_absolute_uri(
-            reverse("password-reset-confirm", args=[reset.token])
-        )
-        subject = render_to_string(
-            "accounts/email/password_reset_subject.txt", {"link": link}
-        ).strip()
-        body = render_to_string(
-            "accounts/email/password_reset_body.txt",
-            {
-                "user": user,
-                "link": link,
-                "timeout_minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
-            },
-        )
-        html_body = render_to_string(
-            "accounts/email/password_reset_body.html",
-            {
-                "user": user,
-                "link": link,
-                "timeout_minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
-            },
-        )
-        send_mail(
-            subject,
-            body,
-            settings.DEFAULT_FROM_EMAIL,
-            [user.email],
-            html_message=html_body,
-            fail_silently=not settings.DEBUG,
-        )
+        _send_reset_link(request, user)
 
     return render(
         request,
         "accounts/password_reset_done.html",
         {
-            "notice": "If an account matches that address, a reset link will be sent to it.",
+            "state": RESET_SENT,
+            "timeout_minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
         },
     )
 
@@ -288,18 +406,16 @@ def password_reset_confirm(request, token: str):
     reset = PasswordResetToken.objects.select_related("user").filter(token=token).first()
 
     if reset is None or reset.used_at is not None or reset.is_expired:
-        return render(
-            request,
-            "accounts/password_reset_done.html",
-            {
-                "error": "That reset link is invalid or has expired. Request a new one.",
-            },
-        )
+        return render(request, "accounts/password_reset_done.html", {"state": RESET_INVALID})
 
     return render(
         request,
         "accounts/password_reset_confirm.html",
-        {"token": token, "email": reset.user.email},
+        {
+            "token": token,
+            "email": reset.user.email,
+            "timeout_minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
+        },
     )
 
 
@@ -309,13 +425,7 @@ def password_reset_complete(request, token: str):
     reset = PasswordResetToken.objects.select_related("user").filter(token=token).first()
 
     if reset is None or reset.used_at is not None or reset.is_expired:
-        return render(
-            request,
-            "accounts/password_reset_done.html",
-            {
-                "error": "That reset link is invalid or has expired. Request a new one.",
-            },
-        )
+        return render(request, "accounts/password_reset_done.html", {"state": RESET_INVALID})
 
     new_password = request.POST.get("new_password") or ""
     confirm = request.POST.get("new_password_confirm") or ""
@@ -337,7 +447,12 @@ def password_reset_complete(request, token: str):
         return render(
             request,
             "accounts/password_reset_confirm.html",
-            {"token": token, "email": user.email, "errors": errors},
+            {
+                "token": token,
+                "email": user.email,
+                "errors": errors,
+                "timeout_minutes": settings.PASSWORD_RESET_TIMEOUT // 60,
+            },
         )
 
     user.set_password(new_password)
@@ -350,17 +465,15 @@ def password_reset_complete(request, token: str):
         pk=reset.pk
     ).delete()
 
-    # Revoke all outstanding refresh tokens so a stolen refresh token cannot
-    # keep working after the password changes.
-    from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+    # The API's refresh tokens are revoked as well, so a token taken before
+    # the reset cannot be used afterwards.
+    revoke_refresh_tokens(user)
 
-    OutstandingToken.objects.filter(user=user).delete()
-
+    # The browser sessions on the other devices end by themselves: a
+    # session carries a hash of the password it was opened with, and that
+    # hash no longer matches the new one.
     login(request, user)
     update_session_auth_hash(request, user)
 
-    return render(
-        request,
-        "accounts/password_reset_done.html",
-        {"notice": "Your password was changed. You are signed in."},
-    )
+    return render(request, "accounts/password_reset_done.html", {"state": RESET_CHANGED})
+

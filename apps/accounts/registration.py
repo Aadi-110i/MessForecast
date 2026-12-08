@@ -52,6 +52,14 @@ class RegistrationCode(TimeStampedModel):
     )
     full_name = models.CharField(max_length=160, blank=True, default="")
     student_identifier = models.CharField(max_length=64, blank=True, default="")
+    #: The address of the person the code is for, when the office records it.
+    #: It is carried into the account so that the person can reset a
+    #: forgotten password without asking the office for a new code.
+    email = models.EmailField(
+        blank=True,
+        default="",
+        help_text="The address the reset link is sent to, if the office records one.",
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN, db_index=True)
     expires_on = models.DateField(default=default_expiry)
     redeemed_by = models.ForeignKey(
@@ -60,6 +68,16 @@ class RegistrationCode(TimeStampedModel):
         null=True,
         blank=True,
         related_name="registration_codes_redeemed",
+    )
+    #: The member of the office who handed the code out. It is how the
+    #: platform knows who vouched for the account, and who to ask when a
+    #: code needs correcting.
+    issued_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="registration_codes_issued",
     )
     redeemed_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
@@ -83,11 +101,16 @@ class RegistrationCode(TimeStampedModel):
         self.save(update_fields=["status", "redeemed_by", "redeemed_at", "updated_at"])
 
     @classmethod
-    def issue(cls, role: str, **kwargs) -> "RegistrationCode":
-        """Issue a code granting ``role``."""
+    def issue(cls, role: str, issued_by=None, **kwargs) -> "RegistrationCode":
+        """Issue a code granting ``role``.
+
+        ``issued_by`` is the member of the office who handed it out. It is
+        how the platform knows who vouched for the account, and who to ask
+        when a code needs correcting.
+        """
         from apps.accounts.models import User
 
         valid = {choice[0] for choice in User.Role.choices}
         if role not in valid:
             raise ValueError(f"{role} is not a role")
-        return cls.objects.create(role=role, **kwargs)
+        return cls.objects.create(role=role, issued_by=issued_by, **kwargs)

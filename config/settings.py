@@ -106,13 +106,19 @@ ASGI_APPLICATION = "config.asgi.application"
 # ---------------------------------------------------------------------------
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
+        # The PostgreSQL backend, with patience when the pooler is full.
+        # See apps/core/db.py.
+        "ENGINE": "apps.core.db",
         "NAME": env("POSTGRES_DB", "messforecast"),
         "USER": env("POSTGRES_USER", "messforecast"),
         "PASSWORD": env("POSTGRES_PASSWORD", "messforecast_dev_pw"),
         "HOST": env("POSTGRES_HOST", "127.0.0.1"),
         "PORT": env("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": int(env("POSTGRES_CONN_MAX_AGE", "300")),
+        # The pooler in front of a managed PostgreSQL has a limit on how
+        # many sessions it hands out. A refusal because the pool is full is
+        # transient, so the connection is asked for again rather than
+        # turned into an error. See apps/core/db.py.
         "OPTIONS": {
             "connect_timeout": 10,
             "keepalives": 1,
@@ -240,6 +246,18 @@ SIMPLE_JWT = {
 # ---------------------------------------------------------------------------
 PASSWORD_RESET_TIMEOUT = int(env("PASSWORD_RESET_TIMEOUT_SECONDS", "3600"))
 PASSWORD_RESET_FROM_EMAIL = env("PASSWORD_RESET_FROM_EMAIL", "mess-forecast@campus.example")
+
+# How much the reset flow will do for one caller. The window is fixed: it is
+# set when the counter is created, so a burst is measured from the first
+# attempt rather than the last.
+#
+# The per-address limit counts only the mails that were actually sent, and
+# going over it is never reported to the reader — the page says the same
+# thing it says for everybody, because saying otherwise would tell a
+# stranger that the address is registered here.
+PASSWORD_RESET_IP_LIMIT = int(env("PASSWORD_RESET_IP_LIMIT", "10"))
+PASSWORD_RESET_EMAIL_LIMIT = int(env("PASSWORD_RESET_EMAIL_LIMIT", "3"))
+PASSWORD_RESET_RATE_WINDOW = int(env("PASSWORD_RESET_RATE_WINDOW_SECONDS", "3600"))
 
 # ---------------------------------------------------------------------------
 # Celery — Track P scheduled work (daily forecast + daily preparation guidance)

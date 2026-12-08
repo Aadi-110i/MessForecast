@@ -7,6 +7,7 @@ owns the data it shows.
 
 from django.urls import path
 
+from apps.accounts import people_views as accounts_people
 from apps.attendance import console_views as attendance_console
 from apps.catalog import views as catalog_views
 from apps.forecasting import console_views as forecasting_console
@@ -41,6 +42,14 @@ urlpatterns = [
     path("events/<int:event_id>/delete/", reporting_console.event_delete, name="console-event-delete"),
     # Attendance.
     path("attendance/", attendance_console.attendance_console, name="console-attendance"),
+    # Strength and live turnout.
+    path("strength/", reporting_console.strength_console, name="console-strength"),
+    path("strength/live/", reporting_console.strength_live, name="console-strength-live"),
+    # The people on the platform.
+    path("people/", accounts_people.people_console, name="console-people"),
+    path("people/create/", accounts_people.people_create, name="console-people-create"),
+    path("people/<int:user_id>/delete/", accounts_people.people_delete, name="console-people-delete"),
+    path("people/<int:user_id>/toggle/", accounts_people.people_toggle, name="console-people-toggle"),
     # Forecast.
     path("forecast/", forecasting_console.forecast_console, name="console-forecast"),
     # Reports and settings.

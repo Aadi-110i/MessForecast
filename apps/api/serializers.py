@@ -302,7 +302,18 @@ class DishActualSerializer(serializers.ModelSerializer):
 
 
 class ServiceActualSerializer(serializers.ModelSerializer):
-    dish_actuals = DishActualSerializer(many=True, read_only=True)
+    """What actually happened at one service, with the per-dish breakdown.
+
+    A service has exactly one actual. A write for a service that already has
+    one replaces that record rather than being refused, because the kitchen
+    corrects numbers by saving again - the second save has to land.
+
+    ``dish_actuals`` is writable so the per-dish figures the kitchen enters
+    on the tablet are stored. Waste costing reads those rows, so a save that
+    dropped them would record a service with no waste at all.
+    """
+
+    dish_actuals = DishActualSerializer(many=True, required=False)
     hall_name = serializers.CharField(source="service.hall.name", read_only=True)
     service_date = serializers.DateField(source="service.date", read_only=True)
     meal = serializers.CharField(source="service.meal", read_only=True)
@@ -316,10 +327,60 @@ class ServiceActualSerializer(serializers.ModelSerializer):
             "leftover_portions_total", "prep_mode", "attendance_actual", "notes",
             "dish_actuals", "waste_cost",
         ]
+        extra_kwargs = {
+            # The upsert in create() is what keeps "one actual per service"
+            # true, so the automatic uniqueness check has to step aside.
+            "service": {"validators": []},
+        }
 
     def get_waste_cost(self, obj) -> str:
         total = sum((w.waste_cost for w in obj.waste_records.all()), Decimal("0"))
         return str(total)
+
+    def create(self, validated_data):
+        """Record a service, replacing any actual it already had."""
+        lines = validated_data.pop("dish_actuals", [])
+        service = validated_data.pop("service")
+        actual, _ = ServiceActual.objects.update_or_create(
+            service=service, defaults=validated_data
+        )
+        self._write_dish_actuals(actual, lines)
+        return actual
+
+    def update(self, instance, validated_data):
+        lines = validated_data.pop("dish_actuals", None)
+        service = validated_data.pop("service", None)
+        if service is not None:
+            instance.service = service
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        if lines is not None:
+            self._write_dish_actuals(instance, lines)
+        return instance
+
+    def _write_dish_actuals(self, actual, lines):
+        """Store the per-dish numbers, one row per dish.
+
+        The rows are matched on the dish, so saving the same service twice
+        updates them instead of piling up duplicates against the unique
+        constraint on (service, dish).
+        """
+        for line in lines:
+            prepared = line.get("prepared_portions", 0)
+            served = line.get("served_portions", 0)
+            DishActual.objects.update_or_create(
+                service_actual=actual,
+                dish=line["dish"],
+                defaults={
+                    "prepared_portions": prepared,
+                    "served_portions": served,
+                    # Leftover is what the two numbers say it is. Deriving it
+                    # here keeps a re-save from keeping a stale figure.
+                    "leftover_portions": max(0, prepared - served),
+                    "notes": line.get("notes", ""),
+                },
+            )
 
 
 class WasteRecordSerializer(serializers.ModelSerializer):

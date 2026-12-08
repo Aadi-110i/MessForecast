@@ -21,7 +21,7 @@
    ========================================================================= */
 'use strict';
 
-var VERSION = 'v11';
+var VERSION = 'v12';
 var SHELL_CACHE = 'messforecast-shell-' + VERSION;
 var PAGE_CACHE = 'messforecast-pages-' + VERSION;
 

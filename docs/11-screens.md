@@ -34,9 +34,11 @@ under `/console/`:
 | Recipe management | `apps.catalog.views.recipe_console` | `/console/recipes/` |
 | Recipe detail | `apps.catalog.views.recipe_detail` | `/console/recipes/<id>/` |
 | Attendance | `apps.attendance.console_views` | `/console/attendance/` |
+| Strength and turnout | `apps.reporting.console_views` | `/console/strength/` |
 | Forecast dashboard | `apps.forecasting.console_views` | `/console/forecast/` |
 | Reports | `apps.reporting.console_views` | `/console/reports/` |
 | Settings | `apps.reporting.console_views` | `/console/settings/` |
+| People | `apps.accounts.people_views` | `/console/people/` |
 | Registration codes | `apps.accounts.views` | `/accounts/codes/` |
 | Component library | `apps.reporting.design_system_views` | `/console/design-system/` |
 
@@ -190,7 +192,54 @@ and who is allowed to do what.*
 Every rule the platform applies is set here, so the API, the templates and
 the management commands cannot drift apart.
 
-### 2.9 Registration codes — `/accounts/codes/`
+### 2.9 People — `/console/people/`
+
+*Who uses the platform, and who can be added or taken away.*
+
+The mess office adds a student or a mess worker by hand and takes one away
+again, without asking a developer.
+
+- Four figures: students, mess workers, total accounts, and what is on the
+  page.
+- The register: every account, with role, hall, identifier, year of study,
+  fee category and state. It can be searched by name, username, email or
+  identifier, and narrowed by role.
+- Two actions on each row: **disable**, which takes the access away and keeps
+  everything the person did, and **delete**, which removes the account. The
+  attendance a student recorded is kept either way, because every record
+  carries the identifier it was scanned under.
+- The add form: role, username, name, email, student identifier, year of
+  study, fee category, hall and password. An account added without a password
+  is given one, which is shown once on the next screen and never again.
+
+Two rules shape what is allowed here. Only a student or a mess worker can be
+created, because a person who can manage people must not be able to grant
+more access than they hold. And the last administrator cannot be removed,
+because an office that deletes its own way back in cannot fix anything
+afterwards.
+
+### 2.10 Strength and turnout — `/console/strength/`
+
+*How many students the mess is registered for, and how many have turned up.*
+
+- **Total strength**: the registered strength of the halls in view. It is the
+  number the kitchen prepares against, so it is the number every turnout
+  here is read against.
+- **In the mess now**: the students scanned in for the meal whose counter is
+  open. When no counter is open the screen says so and reports the day so
+  far instead, rather than showing a live number for a meal that finished
+  hours ago.
+- By meal: breakfast, lunch and dinner, each with its time, its count and
+  its share of the strength.
+- By hall: strength, scanned in today, and the share.
+- Service by service: turned up against planned for.
+
+The live figures refresh themselves on a timer, so the number follows the
+counter rather than the moment the page was drawn. The count is of distinct
+students, not of scans: a student who scanned at breakfast and again at
+lunch has come once this morning.
+
+### 2.11 Registration codes — `/accounts/codes/`
 
 *Who may create an account, and with what role?*
 
@@ -204,7 +253,7 @@ administrator, and the platform knows who vouched for an account.
 
 A code is single use and expires in fourteen days.
 
-### 2.10 Login and register — `/accounts/login/` and `/accounts/register/`
+### 2.12 Login and register — `/accounts/login/` and `/accounts/register/`
 
 Both are signed-out surfaces: no rail, one narrow column, the brand at the
 top and a way back in.
@@ -213,7 +262,7 @@ The sign-in screen states plainly what each role sees. The register screen
 explains how an account is made and posts over `fetch`, so a bad code comes
 back as a message beside the form rather than as a page reload.
 
-### 2.11 The component library — `/console/design-system/`
+### 2.13 The component library — `/console/design-system/`
 
 Every component in the product, in every state it has: the type specimens,
 the colour contract, the figure row, the banners, the meters, the forms, the
@@ -272,20 +321,34 @@ and the missing count.
 
 The tablet's home. Not a console on a small screen: a different interface.
 
-- Today's services, each as a card with the hall, the meal, the turnout so
-  far and the portions to cook.
-- One large **Start** button per service, 72px tall.
-- A status chip on every card: ready to cook, partly written up, or done.
+It is built as **the pass** — the rail of a commercial kitchen, rebuilt as a
+dark, high-contrast service board.
 
-Three decisions per screen. Nothing here needs a keyboard.
+- **Where the day is.** A track across the top: the part of the day already
+  written up is lit, the empty rail is the work still open. Under it, the
+  spine of the day — breakfast, lunch, dinner — with the time each is served
+  and the meals that still have work in them marked.
+- **The spine.** The stops of the day in the order the kitchen works them.
+  Within a stop the open work comes first and what is already written up
+  recedes into the ledger below it.
+- **The next service.** The first open service of the day is the one live
+  line: the hall, the number that has turned up, the portions to cook set
+  very large, and one large **Start** button, 72px tall.
+- Every other service is a compact line with the same figures, so the board
+  is read once rather than scanned.
+
+Three decisions per screen. Nothing here needs a keyboard, and nothing here
+depends on a hover.
 
 ### 4.2 Kitchen actuals — `/kitchen/actuals/<id>/`
 
 *What was prepared, what was served, what was left over.*
 
-- Three stamps: expected turnout, cook this much, cost of this service.
-- **The entry form comes first.** One row per dish, each with a large
-  minus and plus stepper and the number in the middle. No typing.
+- Three stamps, led by the number to cook: **cook this much**, expected
+  turnout, and the cost of the service.
+- **The entry form comes first.** One row per dish, each with the dish's
+  picture, a large minus and plus stepper and the number in the middle. No
+  typing.
 - Served portions, scans and how the food was prepared.
 - Leftover, computed as the difference and shown in the summary.
 - The reason for the number, below the work rather than above it.

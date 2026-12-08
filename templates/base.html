@@ -14,7 +14,12 @@
   {% comment %}
     The console layer. The landing page replaces this block with its own, so
     the console's styling never reaches the public pages.
+
+    The component library is loaded here rather than through app.css, so
+    that the surfaces which do not use it - the sign-in pass, the kitchen
+    tablet - do not download it.
   {% endcomment %}
+  <link rel="stylesheet" href="{% static 'css/components.css' %}">
   <link rel="stylesheet" href="{% static 'css/console.css' %}">
   {% endblock %}
 </head>
@@ -242,6 +247,15 @@
       {% if user|can:"VIEW_WASTE_COST" or user|can:"VIEW_ACCURACY" or user|can:"MANAGE_HALLS" or user|can:"MANAGE_MASTERS" or user|can:"CONFIGURE_SERVICE_LEVEL" or user|can:"RECORD_ACTUALS" %}
       <p class="rail-heading">Administration</p>
       <ul class="rail-list">
+        {% if user|can:"VIEW_WASTE_COST" or user|can:"RECORD_ATTENDANCE" or user|can:"VIEW_ACCURACY" %}
+        <li>
+          <a class="rail-link" href="{% url 'console-strength' %}" {% if request.resolver_match.url_name == 'console-strength' %}aria-current="page"{% endif %}>
+            <svg class="rail-mark" aria-hidden="true"><use href="#i-attendance"></use></svg>
+            <span class="rail-label">Strength</span>
+            <span class="rail-note">Who is in the mess now</span>
+          </a>
+        </li>
+        {% endif %}
         {% if user|can:"VIEW_WASTE_COST" or user|can:"VIEW_ACCURACY" %}
         <li>
           <a class="rail-link" href="{% url 'console-reports' %}" {% if request.resolver_match.url_name == 'console-reports' %}aria-current="page"{% endif %}>
@@ -257,6 +271,15 @@
             <svg class="rail-mark" aria-hidden="true"><use href="#i-settings"></use></svg>
             <span class="rail-label">Settings</span>
             <span class="rail-note">Halls, service levels, people</span>
+          </a>
+        </li>
+        {% endif %}
+        {% if user|can:"MANAGE_USERS" %}
+        <li>
+          <a class="rail-link" href="{% url 'console-people' %}" {% if request.resolver_match.url_name == 'console-people' %}aria-current="page"{% endif %}>
+            <svg class="rail-mark" aria-hidden="true"><use href="#i-library"></use></svg>
+            <span class="rail-label">People</span>
+            <span class="rail-note">Add and remove accounts</span>
           </a>
         </li>
         {% endif %}

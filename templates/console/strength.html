@@ -1,0 +1,290 @@
+{% extends "console/base_console.html" %}
+{% load static %}
+
+{% block title %}Strength · {{ app_name }}{% endblock %}
+
+{% block console_content %}
+{% include "components/page_head.html" with title="Strength and turnout" eyebrow="Administration" lede="How many students the mess is registered for, and how many have actually turned up. While a counter is open, the live figure is the count for the meal being served right now." %}
+
+<!-- ===================== The figures ===================== -->
+{% include "components/figures.html" with figures=figures %}
+
+<div class="c-split">
+  <div class="c-stack">
+
+    <!-- ===================== Live now ===================== -->
+    <section class="panel" id="strength-live">
+      <div class="panelhead">
+        <h2>{% if overview.counter_open %}In the mess now{% else %}Scanned in today{% endif %}</h2>
+        <span class="hint" id="strength-updated">Updated {{ overview.updated_at|time:"H:i:s" }}</span>
+      </div>
+      <div class="panelbody">
+        <div class="c-figrow">
+          <div class="c-fig">
+            <span class="c-fig-label" id="strength-live-label">{{ overview.headline_label }}</span>
+            <span class="c-fig-value" id="strength-live-count">{{ overview.headline_value }}</span>
+            <span class="c-fig-note">of {{ overview.total_strength }} registered</span>
+          </div>
+          <div class="c-fig">
+            <span class="c-fig-label">{% if overview.counter_open %}Turnout right now{% else %}Turnout today{% endif %}</span>
+            <span class="c-fig-value" id="strength-live-pct">{% if overview.counter_open %}{{ overview.live_pct }}{% else %}{{ overview.today_pct }}{% endif %}%</span>
+            <span class="c-fig-note" id="strength-live-time">{% if overview.counter_open %}{{ overview.live_time }}{% else %}the counter is closed{% endif %}</span>
+          </div>
+        </div>
+
+        <div class="c-meter" style="margin-top: var(--space-md);">
+          <div class="c-meter-track">
+            <span class="c-meter-fill" id="strength-live-bar" style="--fill: {% if overview.counter_open %}{{ overview.live_pct }}{% else %}{{ overview.today_pct }}{% endif %}%"></span>
+          </div>
+          <div class="c-meter-label">
+            <span id="strength-live-left">{{ overview.headline_value }} scanned in</span>
+            <span>{{ overview.total_strength }} strength</span>
+          </div>
+        </div>
+
+        <p class="hint" style="margin-top: var(--space-sm);">
+          <span id="strength-live-note">{{ overview.headline_note }}</span>
+          This number counts students, not scans. A student who scanned at
+          breakfast and again at lunch has come once this morning.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== By meal ===================== -->
+    <section class="panel">
+      <div class="panelhead">
+        <h2>By meal</h2>
+        <span class="hint">{{ overview.date|date:"l, d F" }}</span>
+      </div>
+      <div class="table-wrap c-scroll">
+        <table class="ledger">
+          <thead>
+            <tr>
+              <th>Meal</th>
+              <th>Time</th>
+              <th class="num">Scanned in</th>
+              <th class="num">Strength</th>
+              <th style="width: 30%;">Turnout</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in overview.meals %}
+              <tr{% if row.is_live %} class="is-live"{% endif %}>
+                <td class="metric">
+                  {{ row.label }}
+                  {% if row.is_live %}<span class="state is-match">Now</span>{% endif %}
+                </td>
+                <td>{{ row.time }}</td>
+                <td class="num" data-strength-scanned="{{ row.meal }}">{{ row.scanned }}</td>
+                <td class="num">{{ row.strength }}</td>
+                <td>
+                  <div class="c-meter">
+                    <div class="c-meter-track">
+                      <span class="c-meter-fill" data-strength-bar="{{ row.meal }}" style="--fill: {{ row.pct }}%"></span>
+                    </div>
+                    <div class="c-meter-label">
+                      <span data-strength-pct="{{ row.meal }}">{{ row.pct }}%</span>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================== By hall ===================== -->
+    <section class="panel">
+      <div class="panelhead">
+        <h2>By hall</h2>
+        <span class="hint">{{ overview.halls|length }} hall{{ overview.halls|length|pluralize }}</span>
+      </div>
+      {% if overview.halls %}
+        <div class="table-wrap c-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Hall</th>
+                <th class="num">Strength</th>
+                <th class="num">Scanned in today</th>
+                <th style="width: 34%;">Turnout</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in overview.halls %}
+                <tr>
+                  <td class="metric">{{ row.name }}</td>
+                  <td class="num">{{ row.strength }}</td>
+                  <td class="num" data-hall-scanned="{{ row.code }}">{{ row.scanned }}</td>
+                  <td>
+                    <div class="c-meter">
+                      <div class="c-meter-track">
+                        <span class="c-meter-fill" data-hall-bar="{{ row.code }}" style="--fill: {{ row.pct }}%"></span>
+                      </div>
+                      <div class="c-meter-label">
+                        <span data-hall-pct="{{ row.code }}">{{ row.pct }}%</span>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="panelbody">
+          {% include "components/state.html" with kind="empty" title="No halls yet" body="A hall carries the registered strength of the students who eat there." %}
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- ===================== Service by service ===================== -->
+    <section class="panel">
+      <div class="panelhead">
+        <h2>Service by service</h2>
+        <span class="hint">{{ services|length }} today</span>
+      </div>
+      {% if services %}
+        <div class="table-wrap c-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Meal</th>
+                <th>Hall</th>
+                <th class="num">Turned up</th>
+                <th class="num">Planned for</th>
+                <th class="num">Turnout</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in services %}
+                <tr>
+                  <td class="metric">{{ row.meal }}</td>
+                  <td>{{ row.hall }}</td>
+                  <td class="num">{{ row.scanned }}</td>
+                  <td class="num">{{ row.strength }}</td>
+                  <td class="num">{{ row.pct }}%</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="panelbody">
+          {% include "components/state.html" with kind="empty" title="No services today" body="Publish a menu schedule so the counter has a service to count against." %}
+        </div>
+      {% endif %}
+    </section>
+
+  </div>
+
+  <aside class="c-context">
+    <section class="panel">
+      <div class="panelhead"><h2>The hall</h2></div>
+      <div class="panelbody">
+        <form class="c-form" method="get" action="{% url 'console-strength' %}">
+          <div class="c-field">
+            <label for="strength-hall">Show one hall</label>
+            <select id="strength-hall" name="hall" onchange="this.form.submit()">
+              <option value="">Every hall</option>
+              {% for h in halls %}
+                <option value="{{ h.id }}"{% if hall and hall.id == h.id %} selected{% endif %}>{{ h.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <noscript><div class="c-actions"><button class="btn" type="submit">Show</button></div></noscript>
+        </form>
+        <p class="hint">
+          The strength is the registered strength of the halls in view. It is
+          the number the kitchen prepares against, so it is the number every
+          turnout here is read against.
+        </p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panelhead"><h2>How this is counted</h2></div>
+      <div class="panelbody">
+        <ul class="c-list">
+          <li><div><dt>Total strength</dt><dd>{{ overview.total_strength }} students</dd></div></li>
+          <li><div><dt>Student accounts</dt><dd>{{ overview.student_accounts }} logins</dd></div></li>
+          <li><div><dt>Scanned in today</dt><dd>{{ overview.scanned_today }} distinct students</dd></div></li>
+          <li><div><dt>Counting</dt><dd>By identifier, not by scan</dd></div></li>
+        </ul>
+        <p class="hint">
+          The figure refreshes itself while the page is open, so the number
+          follows the counter rather than the moment the page was drawn.
+        </p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* The counter moves while the administrator is reading the page, so the
+   live figures are asked for again on a timer. The page is still complete
+   and correct without this: it is written with the numbers it had when it
+   was drawn. */
+(function () {
+  'use strict';
+  if (!window.MessForecast || !window.MessForecast.getJSON) { return; }
+
+  var url = "{% url 'console-strength-live' %}"
+    + (window.location.search ? window.location.search : "");
+  var timer = null;
+
+  function setText(selector, value) {
+    var el = document.querySelector(selector);
+    if (el && value !== undefined && value !== null) { el.textContent = value; }
+  }
+
+  function paint(data) {
+    var pct = data.counter_open ? data.live_pct : data.today_pct;
+    setText('#strength-live-count', data.headline_value);
+    setText('#strength-live-pct', pct + '%');
+    setText('#strength-live-label', data.headline_label);
+    setText('#strength-live-time', data.counter_open ? data.live_time : 'the counter is closed');
+    setText('#strength-live-left', data.headline_value + ' scanned in');
+    setText('#strength-live-note', data.headline_note + ' ');
+
+    var bar = document.querySelector('#strength-live-bar');
+    if (bar) { bar.style.setProperty('--fill', pct + '%'); }
+
+    (data.meals || []).forEach(function (meal) {
+      setText('[data-strength-scanned="' + meal.meal + '"]', meal.scanned);
+      setText('[data-strength-pct="' + meal.meal + '"]', meal.pct + '%');
+      var mealBar = document.querySelector('[data-strength-bar="' + meal.meal + '"]');
+      if (mealBar) { mealBar.style.setProperty('--fill', meal.pct + '%'); }
+    });
+
+    (data.halls || []).forEach(function (hall) {
+      setText('[data-hall-scanned="' + hall.code + '"]', hall.scanned);
+      setText('[data-hall-pct="' + hall.code + '"]', hall.pct + '%');
+      var hallBar = document.querySelector('[data-hall-bar="' + hall.code + '"]');
+      if (hallBar) { hallBar.style.setProperty('--fill', hall.pct + '%'); }
+    });
+
+    if (data.updated_at) {
+      var when = new Date(data.updated_at);
+      if (!isNaN(when.getTime())) {
+        setText('#strength-updated', 'Updated ' + when.toLocaleTimeString());
+      }
+    }
+  }
+
+  function refresh() {
+    window.MessForecast.getJSON(url).then(paint).catch(function () {
+      /* Offline, or the server is busy. The numbers on the page stand. */
+    });
+  }
+
+  timer = window.setInterval(refresh, 20000);
+  window.addEventListener('beforeunload', function () {
+    if (timer) { window.clearInterval(timer); }
+  });
+})();
+</script>
+{% endblock %}
