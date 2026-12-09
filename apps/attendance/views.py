@@ -22,18 +22,32 @@ from apps.catalog.models import DiningHall
 from apps.core.decorators import requires
 
 
+def _active_scan_services(user):
+    """Return today's services for the scan screen, falling back to the latest date."""
+    today = timezone.localdate()
+    base = MealService.objects.select_related("hall").order_by("meal", "hall__code")
+    if user.role == "KITCHEN_STAFF" and user.hall_id:
+        base = base.filter(hall_id=user.hall_id)
+
+    services = list(base.filter(date=today))
+    service_date = today
+    if not services:
+        latest_date = base.order_by("-date").values_list("date", flat=True).first()
+        if latest_date is not None:
+            service_date = latest_date
+            services = list(base.filter(date=latest_date))
+    return service_date, services
+
+
 @login_required
 @requires("RECORD_ATTENDANCE")
 @require_GET
 def scan_screen(request):
     """The attendance capture screen."""
-    today = timezone.localdate()
-    services = MealService.objects.filter(date=today).select_related("hall")
-    if request.user.role == "KITCHEN_STAFF" and request.user.hall_id:
-        services = services.filter(hall_id=request.user.hall_id)
+    service_date, services = _active_scan_services(request.user)
 
     context = {
-        "today": today,
+        "today": service_date,
         "services": services,
         "halls": DiningHall.objects.filter(is_active=True),
     }
@@ -45,10 +59,7 @@ def scan_screen(request):
 @require_GET
 def scan_services(request):
     """Services available for scanning today, as JSON."""
-    today = timezone.localdate()
-    services = MealService.objects.filter(date=today).select_related("hall")
-    if request.user.role == "KITCHEN_STAFF" and request.user.hall_id:
-        services = services.filter(hall_id=request.user.hall_id)
+    _, services = _active_scan_services(request.user)
     return JsonResponse(
         {
             "services": [
